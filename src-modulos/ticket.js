@@ -13,13 +13,13 @@ TK.datos=()=>{const c=TK.cfg(),a=(typeof FA!=='undefined'&&FA.e&&FA.e.cfg)||{};
 TK.iibb=()=>TK.cfg().iibb;
 TK.fiscal=s=>!!(s&&s.fe&&s.fe.cae);
 const tkLineas=t=>esc(String(t||'')).split(/\r?\n/).slice(0,4).map(x=>x.trim()).filter(Boolean).join('<br>');
-TK.cant=i=>{const u=i.u&&i.u!=='u'?i.u:'';return(u||!Number.isInteger(i.qty)?i.qty.toLocaleString('es-AR',{maximumFractionDigits:3,minimumFractionDigits:u==='kg'?3:0}):String(i.qty))+(u?' '+u:'')};
+TK.cant=i=>UT.esKg(i)?UT.cantTxt(i):i.u&&i.u!=='u'?i.qty.toLocaleString('es-AR',{maximumFractionDigits:3})+' '+i.u:Number.isInteger(i.qty)?String(i.qty):i.qty.toLocaleString('es-AR',{maximumFractionDigits:3});
 TK.lineaTot=i=>i.tot!=null?i.tot:i.qty*i.price;
-TK.ahorro=s=>Math.round(s.items.reduce((a,i)=>a+(i.u==='kg'||!(i.lp>i.price)?0:i.lp*i.qty-TK.lineaTot(i)),0)*100)/100;
+TK.ahorro=s=>Math.round(s.items.reduce((a,i)=>a+(UT.esKg(i)||!(i.lp>i.price)?0:i.lp*i.qty-TK.lineaTot(i)),0)*100)/100;
 TK.logoHtml=()=>{const l=TK.cfg().logo;return l.on&&l.data?`<div style="text-align:center;margin-bottom:4px"><img alt="" src="${l.data}" style="width:${TK.TAM[l.size]*100}%;image-rendering:pixelated;display:inline-block"></div>`:''};
 TK.leyenda=s=>TK.fiscal(s)?'':'Comprobante no válido como factura';
-TK.item=(i,comp)=>{const kg=i.u==='kg',tot=fmt(TK.lineaTot(i)),ser=i.series?` (N.º ${esc(i.series.join(', '))})`:'',det=comp&&i.qty===1&&!kg?'':`<div style="white-space:nowrap">&nbsp;&nbsp;${TK.cant(i)} x ${fmt(i.price)}${kg?'/kg':''}</div>`;
-  return `<div class="r"><span>${esc(i.name)}${ser}</span><b style="white-space:nowrap;font-weight:400">${tot}</b></div>${det}`};
+TK.item=(i,comp)=>{const kg=UT.esKg(i),tot=fmt(TK.lineaTot(i)),ser=i.series?` (N.º ${esc(i.series.join(', '))})`:'',nom=(kg?TK.cant(i)+' x ':'')+esc(i.name)+ser,det=kg?`<div style="white-space:nowrap">&nbsp;&nbsp;${fmt(i.price)}/kg</div>`:comp&&i.qty===1?'':`<div style="white-space:nowrap">&nbsp;&nbsp;${TK.cant(i)} x ${fmt(i.price)}</div>`;
+  return `<div class="r"><span>${nom}</span><b style="white-space:nowrap;font-weight:400">${tot}</b></div>${det}`};
 // Ticket angosto (papel térmico). `s` = venta, `sh` = db.shop, `d` = fecha.
 TK.html=(s,sh,d)=>{const c=TK.cfg(),comp=c.plantilla==='compacta',fis=TK.fiscal(s),dt=TK.datos(),ah=TK.ahorro(s),sub=Math.round((s.total+ah)*100)/100;
   const fiscalLin=!fis&&!comp?[dt.cuit&&'CUIT: '+esc(dt.cuit),dt.iva&&esc(dt.iva),dt.iibb&&'Ingresos Brutos: '+esc(dt.iibb),dt.inicio&&'Inicio de actividades: '+esc(dt.inicio)].filter(Boolean).join('<br>'):'';

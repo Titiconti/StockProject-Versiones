@@ -8,7 +8,7 @@ const assert = require('assert'), { web } = require('./helpers.js');
   // no fiscal: leyenda, n° de operación, decimal con unidad, descuento, vuelto
   let t = mostrar(venta, 72);
   assert(/COMPROBANTE DE PAGO\s*Documento no válido como factura/.test(t) && /Operación N\.º\s*000077/.test(t), 'leyenda y n° de operación');
-  assert(/0,350 kg x \$\s?12\.000,00\/kg/.test(t), 'cantidad decimal con unidad y precio por kg: ' + t);
+  assert(/0,350 kg x Queso/.test(t) && /\$\s?12\.000,00\/kg/.test(t), 'cantidad decimal con unidad y precio por kg: ' + t);
   assert(/Descuento aplicado\s*-\$\s?400/.test(t) && /Subtotal/.test(t), 'descuento claro');
   assert(/Recibido\s*\$\s?10\.000/.test(t) && /Vuelto\s*\$\s?2\.800/.test(t), 'vuelto en efectivo');
   assert(!/CAE/.test(t), 'sin CAE');
