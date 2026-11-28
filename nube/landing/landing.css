@@ -135,17 +135,15 @@ main > section.ground-surface { padding-block: clamp(48px, 9vh, 112px) !importan
 #arranque .stack-5 > p:last-child { margin-top: var(--s-5); }
 @media (max-width: 1023px) { .cel-phone { justify-content: center; } }
 
-/* beneficios en filas en zigzag (imagen izq., der., izq.); la de cobro va mas chica y caja y stock mas grandes, para que queden parejas */
+/* beneficios en filas en zigzag (imagen izq., der., izq.); las tres capturas con el mismo ancho, ni grandes ni chicas */
 .benef { grid-template-columns: minmax(0, 1fr) !important; gap: 96px !important; }
-.benef li { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--s-7); align-items: center; }
-.benef li:first-child { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
-.benef li:first-child figure { max-width: 440px; }
-.benef li:nth-child(even) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.benef li { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: var(--s-7); align-items: center; }
+.benef li:nth-child(even) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
 .benef li:nth-child(even) figure { order: 2; }
-.benef figure { margin: 0 !important; }
+.benef figure { margin: 0 !important; max-width: 560px; }
 .benef h3 { font-size: clamp(22px, 2.2vw, 32px); margin: 0 0 var(--s-3); }
 .benef p { font-size: 18px; margin: 0; }
-@media (max-width: 899px) { .benef { gap: var(--s-7) !important; } .benef li, .benef li:first-child, .benef li:nth-child(even) { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-4); } .benef li:nth-child(even) figure { order: 0; } }
+@media (max-width: 899px) { .benef { gap: var(--s-7) !important; } .benef li, .benef li:nth-child(even) { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-4); } .benef li:nth-child(even) figure { order: 0; } }
 /* botones: quietos (sin imán ni desplazamiento); hover, foco y pulsación se notan por color y sombra */
 .btn { min-height: 44px; transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s; }
 html .btn:hover, html .btn:active { transform: none !important; }
