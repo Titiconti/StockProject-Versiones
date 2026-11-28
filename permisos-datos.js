@@ -149,9 +149,28 @@ function bajasMercaderia(a, o, tiene) {
 function horarios(a, o, tiene) {
   return igual(a.horarios || {}, o.horarios || {}) || tiene('horarios', 'editar') ? null : 'Tu usuario no puede modificar los horarios';
 }
+// Pedidos de delivery: nunca se borran. Cargar pide delivery.crear; cambiar de estado o modificar, delivery.editar. Cancelar un pedido ya confirmado,
+// cambiar comisiones o liquidaciones y la configuración del módulo piden liquidaciones.editar (administrador o gerente).
+const EST_ABIERTOS = ['recibido'];
+function delivery(a, o, tiene) {
+  const A = a.delivery || {}, B = o.delivery || {};
+  if (igual(A, B)) return null;
+  if (!igual(A.cfg || {}, B.cfg || {}) && !alguno(tiene, ['liquidaciones', 'editar'], ['configuracion', 'editar'])) return 'Tu usuario no puede cambiar la configuración de delivery';
+  const d = diferencias(A.orders, B.orders);
+  if (d.bajas.length) return 'Los pedidos de delivery no se borran';
+  if (d.altas.length && !tiene('delivery', 'crear')) return 'Tu usuario no puede cargar pedidos de delivery';
+  if (d.cambios.length && !tiene('delivery', 'editar')) return 'Tu usuario no puede modificar pedidos de delivery';
+  const viejos = new Map(lista(A.orders).map(x => [x.id, x]));
+  for (const n of d.cambios) {
+    const v = viejos.get(n.id) || {};
+    if (n.estado === 'cancelado' && v.estado !== 'cancelado' && !EST_ABIERTOS.includes(v.estado) && !tiene('liquidaciones', 'editar')) return 'Cancelar un pedido ya confirmado lo hace el administrador o el gerente';
+    if (['comPct', 'comision', 'liq'].some(k => !igual(v[k], n[k])) && !tiene('liquidaciones', 'editar')) return 'Solo el administrador o el gerente cambian comisiones y liquidaciones';
+  }
+  return null;
+}
 module.exports = function autorizar(anterior, nuevo, tiene) {
   if (!anterior || !nuevo) return null;   // sin datos previos (primer guardado) no hay nada que comparar
-  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, horarios]) {
+  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, horarios, delivery]) {
     const e = f(anterior, nuevo, tiene); if (e) return e;
   }
   return null;
