@@ -62,11 +62,12 @@ assert(!/"cost":[1-9]|"c":[1-9]/.test(texto), 'no queda ningún costo en lo que 
 assert(!/costo \$ ?\d|· costo/.test(texto) && oculto.ajustes[0].txt === 'Yerba: precio $ 90 → $ 100' && oculto.ajustes[2].txt === 'Yerba: +5', 'los textos del historial no muestran costos');
 assert.strictEqual(completo.prods[0].cost, 60, 'ocultar no toca el original');
 // La interfaz guarda con una venta nueva y un cambio de precio; el costo real vuelve y la venta nueva lleva el vigente.
-const vuelve = con(oculto, o => { o.prods[0].price = 110; o.prods[0].cost = 999; o.sales.push({ id: 2, items: [{ id: 1, qty: 1, price: 110, cost: 0 }, { id: 2, qty: 500, price: 50, cost: 0 }] }); o.prods.push({ id: 3, name: 'N', price: 1, cost: 7, lots: [] }); });
+const vuelve = con(oculto, o => { o.prods[0].price = 110; o.prods[0].cost = 999; o.sales.push({ id: 2, items: [{ id: 1, qty: 1, price: 110, cost: 0 }, { id: 2, qty: 500, price: 50, cost: 0 }] }); o.prods.push({ id: 3, name: 'N', price: 1, cost: 7, lots: [] }); o.desv.push({ id: 2, items: [{ id: 2, qty: 0.5, g: 500, u: 'kg', cost: 0 }] }); });
 const r = costos.restaurar(completo, vuelve);
 assert.strictEqual(r.prods[0].price, 110); assert.strictEqual(r.prods[0].cost, 60, 'el costo real no se pisa (ni aunque la interfaz mande otro)');
 assert.strictEqual(r.prods[2].cost, 0, 'un producto nuevo no entra con costo si no se ven costos');
 assert.strictEqual(r.sales[1].items[0].cost, 60, 'la venta nueva guarda el costo vigente'); assert.strictEqual(r.sales[1].items[1].cost, 25.56, 'por peso, redondeado a centavos');
+assert.strictEqual(r.desv[1].items[0].cost, 25.555, 'la baja por peso (g, u:kg) guarda el costo por kilo sin redondear, como arma la pantalla');
 assert.strictEqual(r.sales[0].items[0].cost, 60); assert.strictEqual(r.desv[0].items[0].cost, 60); assert.strictEqual(r.orders[0].items[0].cost, 60); assert.strictEqual(r.recepciones[0].items[0].c, 60);
 assert.deepStrictEqual(r.ajustes[0], completo.ajustes[0], 'los ajustes sin cambios vuelven como estaban');
 assert.strictEqual(costos.restaurar(null, vuelve), vuelve);

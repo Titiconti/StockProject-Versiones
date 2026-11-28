@@ -36,7 +36,8 @@ function restaurar(previo, nuevo) {
     const v = prods.get(p.id), { cost, ...resto } = p;
     return v && 'cost' in v ? { ...resto, cost: v.cost } : { ...resto, ...(v ? {} : { cost: 0 }) };
   });
-  const costoVigente = pid => { const p = prods.get(pid); return p ? (p.unidad === 'kg' ? redondeo(p.cost) : p.cost || 0) : 0; };
+  // Las ventas guardan el costo por kilo redondeado a centavos; las bajas y los pedidos, el costo tal cual (como arma cada pantalla).
+  const costoVigente = (pid, redondea) => { const p = prods.get(pid); return p ? (redondea && p.unidad === 'kg' ? redondeo(p.cost) : p.cost || 0) : 0; };
   const unir = (nuevoI, previoI, campo, nuevoCosto) => nuevoI.map((i, n) => {
     if (!i || typeof i !== 'object' || !(campo in i)) return i;
     const v = previoI && previoI[n];
@@ -45,7 +46,7 @@ function restaurar(previo, nuevo) {
   for (const [k, pid] of [['sales', 'id'], ['desv', 'id'], ['orders', 'pid']]) {
     if (!Array.isArray(nuevo[k])) continue;
     const viejas = porId(previo[k]);
-    o[k] = nuevo[k].map(v => (v && Array.isArray(v.items) ? { ...v, items: unir(v.items, (viejas.get(v.id) || {}).items, 'cost', i => costoVigente(i[pid])) } : v));
+    o[k] = nuevo[k].map(v => (v && Array.isArray(v.items) ? { ...v, items: unir(v.items, (viejas.get(v.id) || {}).items, 'cost', i => costoVigente(i[pid], k === 'sales')) } : v));
   }
   if (Array.isArray(nuevo.recepciones)) {
     const viejas = porId(previo.recepciones);
