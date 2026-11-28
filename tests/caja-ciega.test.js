@@ -69,10 +69,10 @@ const assert = require('assert'), { web } = require('./helpers'), validar = requ
   const sinRetiro = JSON.parse(JSON.stringify(despues)); sinRetiro.cajas.push(abierta);
   const conRetiro = JSON.parse(JSON.stringify(sinRetiro)); conRetiro.cajas[conRetiro.cajas.length - 1].movs.push({ t: 'egreso', tipo: 'retiro', monto: 1, motivo: 'x', date: 'd', user: 'u' });
   const tiene = p => (m, a) => (p[m] || []).includes(a);
-  assert(autorizar(sinRetiro, conRetiro, tiene({ ventas: ['crear'] })), 'un retiro sin caja.crear no se guarda');
-  assert.strictEqual(autorizar(sinRetiro, conRetiro, tiene({ ventas: ['crear'], caja: ['crear'] })), null);
-  assert.strictEqual(autorizar(base, despues, tiene({ ventas: ['crear'], caja: ['editar'] })), null);
-  assert(autorizar(base, despues, tiene({ ventas: ['crear'] })), 'el empleado no puede guardar una corrección');
+  assert(autorizar(sinRetiro, conRetiro, tiene({ ventas: ['crear'] })), 'sin caja.crear no se guarda un retiro');
+  assert.strictEqual(autorizar(sinRetiro, conRetiro, tiene({ caja: ['crear'] })), null);
+  assert.strictEqual(autorizar(base, despues, tiene({ caja: ['crear', 'editar'] })), null);
+  assert(autorizar(base, despues, tiene({ caja: ['crear'] })), 'el empleado no puede guardar una corrección');
   // ---- Cajas con el formato viejo siguen viéndose ----
   ev(`db.cajas.push({id:99,uid:2,user:'Eli',caja:'Vieja',abre:'2026-01-02T10:00:00.000Z',ini:100,nota:'',movs:[{t:'egreso',monto:30,motivo:'Hielo',date:'2026-01-02T11:00:00.000Z',user:'Eli',cat:'Otros'}],cierre:'2026-01-02T20:00:00.000Z',contado:500,dif:20,notaCierre:'ok',tot:{esperado:480,vendido:900,porMedio:{Efectivo:410},ventas:3},cerro:'Eli',retiro:100,queda:380})`);
   ev(DUE); ev("$('#masmenu button[data-t=\"k\"]').click();CJ.drawHist()"); assert(/Vieja/.test(txt('#kh_l')) && /480/.test(txt('#kh_l')), 'el dueño ve la vieja completa');

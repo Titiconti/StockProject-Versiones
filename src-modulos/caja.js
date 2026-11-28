@@ -38,8 +38,8 @@ CJ.ve=()=>can('caja','ver');CJ.puedeCorregir=()=>can('caja','editar');
 // Tipos de movimiento dentro del turno (la apertura y el cierre son de la caja; "queda en el local" es lo que se declara al cerrar). t = sentido para el efectivo.
 CJ.TIPOS={retiro:['egreso','Retiro de efectivo'],ingreso:['ingreso','Ingreso extraordinario'],gasto:['egreso','Gasto de caja'],devolucion:['egreso','Devolución en efectivo']};
 CJ.tipoMov=m=>m.tipo||(m.t==='ingreso'?'ingreso':'gasto');   // los movimientos viejos sin tipo: egreso = gasto (como se contaban)
-// Retiros e ingresos extraordinarios piden caja.crear; gastos y devoluciones en efectivo siguen con el permiso de ventas.
-CJ.puedeTipo=tp=>['retiro','ingreso'].includes(tp)?can('caja','crear'):true;
+// Operar la caja (abrir, cerrar, retiros, ingresos extraordinarios, gastos) pide caja.crear, que el empleado hereda de ventas.crear.
+CJ.puedeTipo=()=>can('caja','crear');
 CJ.nomMov=m=>(CJ.TIPOS[CJ.tipoMov(m)]||[,'Movimiento'])[1];
 // Resumen de control del turno que ve cualquiera: solo cantidades, nada que permita reconstruir el efectivo esperado.
 CJ.resumen=c=>{const T=db.sales.filter(s=>s.caja===c.id),V=T.filter(s=>!s.void),porMedio={},unidades={};
