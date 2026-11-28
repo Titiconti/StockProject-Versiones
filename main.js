@@ -137,6 +137,10 @@ app.whenReady().then(() => {
       w.webContents.print({ silent: !!defaults().imprimirDirecto, printBackground: a4, ...(a4 ? { pageSize: 'A4', margins: { marginType: 'none' } } : {}) }, (ok, err) => { res({ ok, err }); w.destroy(); });
     });
   }));
+  // Impresión ESC/POS directa (térmicas): por la cola de Windows o por red local. Si falla, la pantalla ofrece imprimir por el driver.
+  const escpos = require('./impresion-escpos').crear(require('./impresion-escpos').reales(require('electron')));
+  ipcMain.handle('escpos:impresoras', () => permite('ventas', 'crear') ? escpos.impresoras() : { ok: false, err: 'Tu usuario no puede imprimir', lista: [] });
+  ipcMain.handle('escpos:imprimir', (e, p) => permite('ventas', 'crear') ? escpos.enviar(p) : { ok: false, err: 'Tu usuario no puede imprimir' });
   // Resumen de ventas en PDF: pide dónde guardarlo, lo genera y lo abre.
   ipcMain.handle('pdf', async (e, html, name) => {
     const r = await dialog.showSaveDialog(win, { title: 'Guardar resumen en PDF', defaultPath: path.join(opcionesStore.docsDir, String(name || 'Resumen.pdf')), filters: [{ name: 'PDF', extensions: ['pdf'] }] });

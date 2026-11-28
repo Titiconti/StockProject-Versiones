@@ -60,7 +60,8 @@ if(FA.ok()){const h=$('#hist');if(h)h.addEventListener('click',e=>{const q=e.tar
 // Bloque fiscal del comprobante: datos obligatorios, CAE y QR oficial. El QR se dibuja en el proceso principal (necesitaFA.cargarQr antes de mostrar).
 FA.necesitaQr=s=>FA.ok()&&s&&s.fe&&s.fe.cae&&s.fe.qr&&!(s.fe.cae in FA.qrC);
 FA.cargarQr=async s=>{try{FA.qrC[s.fe.cae]=await sp.arca.qr(s.fe.qr)}catch(x){FA.qrC[s.fe.cae]=''}};
-FA.bloque=s=>{const f=s&&s.fe;if(!f||!f.cae)return'';const e=f.emisor||{},r=f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[r.docTipo];
+FA.bloque=s=>{const f=s&&s.fe;if(!f||!f.cae||f.amb==='homologacion')return'';   // lo de prueba (homologación) se imprime como un ticket común: sin CAE ni QR
+  const e=f.emisor||{},r=f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[r.docTipo];
   return `<hr><div style="text-align:center"><b>${esc(FA.nombre(f))}</b>${f.amb==='homologacion'?'<br><b>PRUEBA - SIN VALIDEZ FISCAL</b>':''}<br>Fecha de emisión: ${FA.fecha(f.fecha)}</div>
   <div style="margin-top:4px">${esc(e.razon||'')}<br>CUIT: ${esc(e.cuit||'')} · ${e.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'}${e.domicilio?'<br>'+esc(e.domicilio):''}${e.inicio?'<br>Inicio de actividades: '+esc(e.inicio):''}${typeof TK!=='undefined'&&TK.iibb()?'<br>Ingresos Brutos: '+esc(TK.iibb()):''}</div>
   <div style="margin-top:4px">Cliente: ${dc?dc+' '+esc(r.docNro):'Consumidor final'} · ${esc(FA.COND[r.condIva]||'')}</div>${f.iva>0?`<div>Neto gravado ${fmt(f.neto)} · IVA ${fmt(f.iva)}</div>`:''}

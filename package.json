@@ -26,6 +26,8 @@
       "mercadopago.js",
       "arca.js",
       "arca-ws.js",
+      "escpos.js",
+      "impresion-escpos.js",
       "precios-remoto.js",
       "usuarios.js",
       "empresas.js",

@@ -3,15 +3,18 @@
 // (48 = papel de 58 mm, 72 = papel de 80 mm, 'a4'). Los datos fiscales de ARCA (CAE + QR) los sigue dibujando FA.bloque.
 const TK={MAX_LOGO:150000,MAX_ARCHIVO:4e6,MAX_SRC:120000,TAM:{c:.35,m:.6,g:1},PLANT:['completa','compacta'],tim:null};
 const TK_B64=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/;
+TK.ep=e=>{e=e||{};return{tipo:e.tipo==='red'?'red':'windows',impresora:String(e.impresora||'').slice(0,200),ip:String(e.ip||'').slice(0,15),puerto:String(e.puerto||'').slice(0,5),qr:e.qr==='nativo'?'nativo':'imagen'}};
 TK.cfg=()=>{const t=(db.shop&&db.shop.tk)||{};return{plantilla:TK.PLANT.includes(t.plantilla)?t.plantilla:'completa',head:String(t.head||'').slice(0,240),foot:String(t.foot||'').slice(0,240),
   cuit:String(t.cuit||'').slice(0,20),iva:String(t.iva||'').slice(0,40),iibb:String(t.iibb||'').slice(0,30),inicio:String(t.inicio||'').slice(0,10),
+  modo:t.modo==='escpos'?'escpos':'driver',ep:TK.ep(t.ep),
   logo:{on:!!(t.logo&&t.logo.on),size:TK.TAM[t.logo&&t.logo.size]?t.logo.size:'m',data:t.logo&&TK_B64.test(t.logo.data||'')&&t.logo.data.length<=TK.MAX_LOGO?t.logo.data:'',src:t.logo&&TK_B64.test(t.logo.src||'')?t.logo.src:''}}};
-TK.set=p=>{db.shop=db.shop||{};db.shop.tk={...TK.cfg(),...p,logo:{...TK.cfg().logo,...(p.logo||{})}}};
+TK.set=p=>{db.shop=db.shop||{};const a=TK.cfg();db.shop.tk={...a,...p,logo:{...a.logo,...(p.logo||{})},ep:{...a.ep,...(p.ep||{})}}};
 // Datos del comercio: lo que escribió el dueño y, si falta, lo que ya tiene cargado ARCA.
 TK.datos=()=>{const c=TK.cfg(),a=(typeof FA!=='undefined'&&FA.e&&FA.e.cfg)||{};
   return{cuit:c.cuit||a.cuit||'',iva:c.iva||(a.condIva?(a.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'):''),iibb:c.iibb,inicio:c.inicio||a.inicio||''}};
 TK.iibb=()=>TK.cfg().iibb;
-TK.fiscal=s=>!!(s&&s.fe&&s.fe.cae);
+// Fiscal = factura real con CAE. Lo emitido en homologación (prueba de ARCA) se imprime igual que un ticket no fiscal, sin CAE ni QR.
+TK.fiscal=s=>!!(s&&s.fe&&s.fe.cae&&s.fe.amb!=='homologacion');
 const tkLineas=t=>esc(String(t||'')).split(/\r?\n/).slice(0,4).map(x=>x.trim()).filter(Boolean).join('<br>');
 TK.cant=i=>UT.esKg(i)?UT.cantTxt(i):i.u&&i.u!=='u'?i.qty.toLocaleString('es-AR',{maximumFractionDigits:3})+' '+i.u:Number.isInteger(i.qty)?String(i.qty):i.qty.toLocaleString('es-AR',{maximumFractionDigits:3});
 TK.lineaTot=i=>i.tot!=null?i.tot:i.qty*i.price;
@@ -62,13 +65,41 @@ TK.cargar=async f=>{if(!f||!/^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type))thro
   let w=Math.min(576,im.width);for(let n=0;n<6;n++){const h=Math.max(1,Math.round(im.height*w/im.width)),cv=tkCanvas(w,h),cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(im,0,0,w,h);
     const s=cv.toDataURL('image/jpeg',.8);if(s.length<=TK.MAX_SRC){TK.set({logo:{src:s,on:true}});await TK.generar();return true}w=Math.round(w*.7)}
   throw new Error('La imagen es demasiado grande para guardarla')};
+// ---- ESC/POS directo: el ticket de pantalla (HTML) se convierte en un documento simple y el programa principal arma los bytes ----
+TK.htmlADoc=raiz=>{const doc=[];let buf='',cen=false,neg=true,hay=false;
+  const flush=()=>{const sg=buf.replace(/[\s\u00a0]+/g,' ').trim(),s=(/^\u00a0\u00a0/.test(buf)&&!cen?'  ':'')+sg;if(sg)doc.push({k:'txt',s,al:cen?'c':'l',b:hay&&neg});buf='';neg=true;hay=false};
+  const sp2=n=>n.textContent.replace(/[\s\u00a0]+/g,' ').trim();
+  const walk=(n,enB)=>{for(const x of n.childNodes){
+    if(x.nodeType===3){if(x.textContent.trim()){if(enB)hay=true;else neg=false}buf+=x.textContent;continue}
+    if(x.nodeType!==1)continue;const g=x.tagName.toUpperCase(),st=x.getAttribute('style')||'';
+    if(g==='BR'){flush();continue}if(g==='HR'){flush();doc.push({k:'hr'});continue}
+    if(g==='IMG'){flush();doc.push({k:'logo'});continue}if(g==='SVG')continue;
+    if(g==='DIV'&&x.classList.contains('r')){flush();const h=[...x.children],big=/font-size:\s*14px/.test(st);doc.push({k:'lr',l:sp2(h[0]),r:sp2(h[1]||h[0]),b:big,big});continue}
+    if(x.querySelector('svg')){flush();doc.push({k:'qr'});continue}
+    if(g==='DIV'){flush();const ant=cen;cen=cen||/center/.test(st);walk(x,enB);flush();cen=ant;continue}
+    walk(x,enB||g==='B')}};
+  walk(raiz,false);flush();return doc};
+TK.escpos=async s=>{const c=TK.cfg(),e=c.ep,w=db.shop.w;if(!window.sp||!sp.escpos)return{ok:false,err:'Esta función solo está en el programa de escritorio'};
+  if(w==='a4')return{ok:false,err:'ESC/POS es para papel de 58 u 80 mm'};
+  const fa=typeof FA!=='undefined',el=document.createElement('div');el.innerHTML=TK.html(s,db.shop,new Date(s.date))+(fa?FA.bloque(s)+FA.transpBloque(s):'');
+  const doc=TK.htmlADoc(el).map(x=>x.k==='qr'?{k:'qr',d:TK.fiscal(s)?s.fe.qr:''}:x);
+  try{return await sp.escpos.imprimir({doc,cols:w==48?32:48,logo:c.logo.on?c.logo.data:'',qr:e.qr,destino:{tipo:e.tipo,impresora:e.impresora,ip:e.ip,puerto:e.puerto}})}catch(x){return{ok:false,err:'No se pudo imprimir'}}};
+// Imprime por ESC/POS si está elegido; si falla ofrece el driver de Windows (la venta ya está guardada: no se pierde nada).
+TK.imprimir=async(s,porDriver)=>{const r=await TK.escpos(s);if(r.ok)return;let usar=false;try{usar=confirm('No se pudo imprimir directo (ESC/POS): '+(r.err||'error')+'\n\n¿Querés imprimirlo por el driver de Windows?')}catch(x){}if(usar)porDriver()};
+TK.usaEscpos=h=>!!(window.sp&&sp.escpos&&TK.cfg().modo==='escpos'&&db.shop.w!=='a4'&&lastS&&h===lastH);
 // ---- Pantalla de configuración (Configuración > Mi negocio) ----
 TK.MUESTRA=()=>({id:128,date:new Date().toISOString(),pay:'Efectivo',rec:15000,total:11400,items:[{name:'Yerba mate 1 kg',qty:1,price:4200,lp:4200},{name:'Queso cremoso',qty:.35,u:'kg',price:12000,tot:4200},{name:'Alfajor triple',qty:2,price:1500,lp:1700,tot:3000}]});
 TK.preview=()=>{const p=document.getElementById('tk_prev');if(!p||!db.shop)return;const w=db.shop.w;p.style.width=w==='a4'?'':((w||72)+8)+'mm';p.innerHTML=TK.html(TK.MUESTRA(),db.shop,new Date())};
-TK.pintar=()=>{const k=document.getElementById('cfg_ticket');if(!k||!db.shop||k.contains(document.activeElement))return;const c=TK.cfg(),v=(i,x)=>{document.getElementById(i).value=x};
+TK.pintar=forzar=>{const k=document.getElementById('cfg_ticket');if(!k||!db.shop||(forzar!==true&&k.contains(document.activeElement)))return;const c=TK.cfg(),v=(i,x)=>{document.getElementById(i).value=x};
   v('tk_w',String(db.shop.w||72));v('tk_pl',c.plantilla);v('tk_cuit',c.cuit);v('tk_iva',c.iva);v('tk_iibb',c.iibb);v('tk_ini',c.inicio);v('tk_head',c.head);v('tk_foot',c.foot);v('tk_sz',c.logo.size);
-  document.getElementById('tk_on').checked=c.logo.on;document.getElementById('tk_quitar').classList.toggle('hide',!c.logo.src);TK.preview()};
-TK.guardar=()=>{const g=i=>document.getElementById(i).value.trim();TK.set({plantilla:g('tk_pl'),cuit:g('tk_cuit'),iva:g('tk_iva'),iibb:g('tk_iibb'),inicio:g('tk_ini'),head:g('tk_head'),foot:g('tk_foot'),logo:{on:document.getElementById('tk_on').checked,size:g('tk_sz')}});
+  document.getElementById('tk_on').checked=c.logo.on;document.getElementById('tk_quitar').classList.toggle('hide',!c.logo.src);
+  v('tk_modo',c.modo);v('tk_tipo',c.ep.tipo);v('tk_ip',c.ep.ip);v('tk_pto',c.ep.puerto);v('tk_qr',c.ep.qr);TK.opcionImp(c.ep.impresora);v('tk_imp',c.ep.impresora);
+  const e=document.getElementById('tk_ep');e.classList.toggle('hide',c.modo!=='escpos'||!(window.sp&&sp.escpos));document.getElementById('tk_wi').classList.toggle('hide',c.ep.tipo!=='windows');document.getElementById('tk_red').classList.toggle('hide',c.ep.tipo!=='red');TK.preview()};
+TK.opcionImp=n=>{const s=document.getElementById('tk_imp');if(n&&![...s.options].some(o=>o.value===n))s.add(new Option(n,n))};
+TK.buscar=async()=>{const m=document.getElementById('tk_epmsg');if(!window.sp||!sp.escpos)return;const r=await sp.escpos.impresoras(),s=document.getElementById('tk_imp'),a=s.value;
+  if(!r.ok){m.textContent=r.err;return}s.innerHTML='';s.add(new Option('(elegí una)',''));r.lista.forEach(n=>s.add(new Option(n,n)));TK.opcionImp(a);s.value=a;m.textContent=r.lista.length?'Encontré '+r.lista.length+' impresora(s) instalada(s) en Windows.':'Windows no tiene impresoras instaladas.'};
+TK.prueba=async()=>{const m=document.getElementById('tk_epmsg');TK.guardar();m.textContent='Enviando prueba…';const r=await TK.escpos(TK.MUESTRA());m.textContent=r.ok?'Listo: se envió la prueba. Si no salió nada, revisá que la impresora esté encendida, con papel y que sea ESC/POS.':'No se pudo imprimir la prueba: '+(r.err||'error')+'. Mientras tanto podés elegir "Por el driver de Windows".'};
+TK.guardar=()=>{const g=i=>document.getElementById(i).value.trim();TK.set({modo:g('tk_modo')==='escpos'?'escpos':'driver',ep:{tipo:g('tk_tipo'),impresora:g('tk_imp'),ip:g('tk_ip'),puerto:g('tk_pto'),qr:g('tk_qr')},plantilla:g('tk_pl'),cuit:g('tk_cuit'),iva:g('tk_iva'),iibb:g('tk_iibb'),inicio:g('tk_ini'),head:g('tk_head'),foot:g('tk_foot'),logo:{on:document.getElementById('tk_on').checked,size:g('tk_sz')}});
   const w=g('tk_w');db.shop.w=w==='a4'?'a4':+w;clearTimeout(TK.tim);TK.tim=setTimeout(save,300);TK.preview()};
 TK.init=()=>{const base=document.getElementById('cfg_datos');if(!base||document.getElementById('cfg_ticket'))return;
   base.insertAdjacentHTML('afterend',`<div class="card" id="cfg_ticket" data-kw="ticket logo comprobante papel impresora 58 80 encabezado pie cuit ingresos brutos plantilla"><h3>Ticket de venta</h3><p class="mu cfg-e">Elegí cómo sale impreso el comprobante. La vista previa se actualiza sola.</p>
@@ -79,8 +110,16 @@ TK.init=()=>{const base=document.getElementById('cfg_datos');if(!base||document.
 <div><label for="tk_head">Encabezado (opcional)</label><textarea id="tk_head" rows="2" maxlength="240"></textarea></div><div><label for="tk_foot">Pie (opcional)</label><textarea id="tk_foot" rows="2" maxlength="240"></textarea></div>
 <div><label><input type="checkbox" id="tk_on"> Mostrar logo</label><br><input type="file" id="tk_file" accept="image/*"><div class="mu" id="tk_msg" style="margin-top:4px">Se convierte a blanco y negro. Algunas impresoras térmicas no imprimen imágenes: si es tu caso, destildá el logo.</div></div>
 <div><label for="tk_sz">Tamaño del logo</label><select id="tk_sz"><option value="c">Chico</option><option value="m">Mediano</option><option value="g">Grande</option></select> <button class="btn sec hide" id="tk_quitar" type="button">Quitar logo</button></div></div>
+<div style="margin-top:10px"><label for="tk_modo">Impresión</label><select id="tk_modo"><option value="driver">Por el driver de Windows (actual)</option><option value="escpos">ESC/POS directo (térmicas)</option></select>
+<div id="tk_ep" class="hide" style="margin-top:8px"><p class="mu">Manda el ticket directo a la impresora térmica, sin pasar por el driver gráfico. Si falla, el programa te ofrece imprimirlo por el driver y la venta no se pierde.</p>
+<div class="form" style="margin:0"><div><label for="tk_tipo">Conexión</label><select id="tk_tipo"><option value="windows">Impresora instalada en Windows</option><option value="red">Impresora de red (IP)</option></select></div>
+<div id="tk_wi"><label for="tk_imp">Impresora</label><select id="tk_imp"><option value="">(elegí una)</option></select> <button class="btn sec" id="tk_buscar" type="button">Buscar</button></div>
+<div id="tk_red" class="hide"><label for="tk_ip">IP de la impresora</label><input id="tk_ip" maxlength="15" placeholder="192.168.0.50"> <label for="tk_pto">Puerto</label><input id="tk_pto" maxlength="5" placeholder="9100" style="width:80px"><div class="mu">Solo IP de tu red local.</div></div>
+<div><label for="tk_qr">QR de la factura</label><select id="tk_qr"><option value="imagen">Como imagen (recomendado)</option><option value="nativo">Comando propio de la impresora</option></select></div>
+<div><button class="btn" id="tk_prueba" type="button">Imprimir prueba</button><div class="mu" id="tk_epmsg" role="status"></div></div></div></div></div>
 <div style="margin-top:10px"><b>Vista previa</b><div id="tk_prev" style="margin:6px auto 0;background:#fff;color:#000;font:12px/1.35 monospace;padding:4mm;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:100%;overflow:hidden"></div></div></div>`);
-  const k=document.getElementById('cfg_ticket');k.addEventListener('input',TK.guardar);k.addEventListener('change',async e=>{TK.guardar();if(e.target.id==='tk_w'||e.target.id==='tk_sz'){try{await TK.generar();TK.preview()}catch(x){toast(x.message)}}});
+  const k=document.getElementById('cfg_ticket');k.addEventListener('input',TK.guardar);k.addEventListener('change',async e=>{TK.guardar();if(/^tk_(modo|tipo)$/.test(e.target.id))TK.pintar(true);if(e.target.id==='tk_w'||e.target.id==='tk_sz'){try{await TK.generar();TK.preview()}catch(x){toast(x.message)}}});
   document.getElementById('tk_file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{await TK.cargar(f);toast('Logo cargado');TK.pintar()}catch(x){toast(x.message)}});
+  document.getElementById('tk_buscar').onclick=TK.buscar;document.getElementById('tk_prueba').onclick=TK.prueba;if(window.sp&&sp.escpos)TK.buscar();
   document.getElementById('tk_quitar').onclick=()=>{TK.set({logo:{on:false,data:'',src:''}});save();TK.pintar()};MODS.push(TK.pintar);TK.pintar()};
 TK.init();

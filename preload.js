@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sp', {
   choose: () => ipcRenderer.invoke('b:choose'),
   restore: () => ipcRenderer.invoke('b:restore'),
   print: (html, opts) => ipcRenderer.invoke('print', html, opts),
+  escpos: { impresoras: () => ipcRenderer.invoke('escpos:impresoras'), imprimir: p => ipcRenderer.invoke('escpos:imprimir', p) },
   pdf: (html, name) => ipcRenderer.invoke('pdf', html, name),
   exportBackup: () => ipcRenderer.invoke('b:export'),
   emp: { listar: () => ipcRenderer.invoke('emp:listar'), crear: n => ipcRenderer.invoke('emp:crear', n), renombrar: (i, n) => ipcRenderer.invoke('emp:renombrar', i, n), cambiar: i => ipcRenderer.invoke('emp:cambiar', i), consolidado: o => ipcRenderer.invoke('emp:consolidado', o) },
