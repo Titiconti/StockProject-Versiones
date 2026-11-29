@@ -7,6 +7,8 @@
 const DIAS_VENTANA = 91, VIDA_DIA_MS = 100 * 24 * 3600 * 1000, DIA_MS = 86400000;
 const FECHA_DIA = /^\d{4}-\d{2}-\d{2}$/, INST_OK = /^[A-Za-z0-9_-]{8,64}$/;
 const PRECIO_MAX = 1e7, CAMBIO_RATIO = 20, CAMBIOS_GUARDADOS = 30, CAMBIOS_PENDIENTES_MAX = 20;
+// Cobros de deudas pedidos desde el celular: el id lo genera el celular (opId) y repetirlo nunca crea otro cobro. Si la PC no lo toma en 3 días se muestra "vencido".
+const COBRO_MAX = 1e6, COBROS_PENDIENTES_MAX = 20, COBROS_VISIBLES = 40, COBRO_VENCE_DIAS = 3, MEDIOS_COBRO = ['Efectivo', 'Transferencia', 'Otro'], OPID_OK = /^[A-Za-z0-9_-]{16,64}$/;
 const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes'];
 
 class ErrorHttp extends Error { constructor(estado, mensaje) { super(mensaje); this.estado = estado; } }
@@ -89,11 +91,73 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   // shortcut: lista y cola se reescriben enteras (sin bloqueo): dos pedidos en el mismo milisegundo podrían pisarse; es una acción humana poco frecuente.
   const leerLista = async id => { const t = await almacen.leer(K.cmds(id)); try { return t ? JSON.parse(t) : []; } catch (e) { return []; } };
   const publicos = l => l.map(({ id, pid, n, precio, visto, quien, cuando, estado, motivo, resuelto }) => ({ id, pid, n, precio, visto, quien, cuando, estado, motivo: motivo || '', resuelto: resuelto || null }));
+  // La cola de la PC junta los dos tipos de pedido: cambios de precio (sin "tipo") y cobros (tipo 'cobro', con id = opId).
+  const pendPrecios = lista => lista.filter(x => x.estado === 'pendiente').map(({ id, pid, n, precio, visto, quien, cuando }) => ({ id, pid, n, precio, visto, quien, cuando }));
+  async function reescribirCola(c, precios) {
+    const cobros = (await cobrosRecientes(c)).filter(x => x.estado === 'pendiente' && !vencido(x)).reverse()
+      .map(x => ({ tipo: 'cobro', id: x.opId, opId: x.opId, cid: x.cid, monto: x.monto, medio: x.medio, nota: x.nota, saldoVisto: x.saldoVisto, quien: x.quien, cuando: x.cuando }));
+    await almacen.escribir(K.cola(c.tokenHash), JSON.stringify([...pendPrecios(precios || await leerLista(c.id)), ...cobros]));
+  }
   async function guardarLista(c, lista) {
     while (lista.length > CAMBIOS_GUARDADOS) { const i = lista.findIndex(x => x.estado !== 'pendiente'); if (i < 0) break; lista.splice(i, 1); }
-    const pend = lista.filter(x => x.estado === 'pendiente').map(({ id, pid, n, precio, visto, quien, cuando }) => ({ id, pid, n, precio, visto, quien, cuando }));
-    await almacen.escribirVarios([[K.cmds(c.id), JSON.stringify(lista)], [K.cola(c.tokenHash), JSON.stringify(pend)]]);
+    await almacen.escribir(K.cmds(c.id), JSON.stringify(lista)); await reescribirCola(c, lista);
     await almacen.sumar(K.cmdv(c.id));
+  }
+  // ---------- Cobros de deudas desde el celular ----------
+  // cobron:<id> = contador atómico; cobro:<id>:<n> = un pedido (nunca se reescribe una lista entera); copid:<id>:<opId> = n del pedido
+  // (se crea con crearSiNo: es lo que hace que repetir el mismo opId no cree otro cobro, aunque lleguen dos pedidos a la vez).
+  // shortcut: la cola se reescribe entera tras cada alta; dos altas simultáneas podrían dejar un pedido fuera de la cola (queda pendiente y vence a los 3 días, nunca se aplica dos veces).
+  const vencido = it => it.estado === 'pendiente' && ahora() - Date.parse(it.cuando) > COBRO_VENCE_DIAS * DIA_MS;
+  const publicoCobro = it => ({ opId: it.opId, cid: it.cid, cn: it.cn, monto: it.monto, medio: it.medio, nota: it.nota || '', cuando: it.cuando, estado: vencido(it) ? 'vencido' : it.estado, motivo: it.motivo || '', resuelto: it.resuelto || null });
+  async function cobrosRecientes(c) {
+    const n = Number(await almacen.leer(K.cobron(c.id))) || 0; if (!n) return [];
+    const t = await almacen.leerVarios(Array.from({ length: Math.min(n, COBROS_VISIBLES) }, (_, i) => K.cobro(c.id, n - i)));
+    return t.map(x => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } }).filter(Boolean);   // los más nuevos primero
+  }
+  const leerCobros = async c => (await cobrosRecientes(c)).map(publicoCobro);
+  async function clientesDe(c) {
+    if (c.modo === 'dif') { const t = await almacen.leer(K.base(c.id)); return t ? desgz(t).clientes || [] : []; }
+    const t = descomprimir(await almacen.leer(K.foto(c.id))); try { return t ? JSON.parse(t).clientes || [] : []; } catch (e) { return []; }
+  }
+  // Devuelve { cobro, repetido }. Las validaciones de saldo se hacen solo la primera vez: un reintento con el mismo opId devuelve lo que ya existe.
+  async function crearCobro(c, b) {
+    const num = x => typeof x === 'number' && Number.isFinite(x);
+    if (typeof b.opId !== 'string' || !OPID_OK.test(b.opId)) throw new ErrorHttp(400, 'Falta el identificador del cobro');
+    if (!Number.isSafeInteger(b.cid) || b.cid < 0) throw new ErrorHttp(400, 'Falta el cliente');
+    if (!num(b.monto) || b.monto <= 0) throw new ErrorHttp(400, 'El monto tiene que ser mayor que 0');
+    if (b.monto > COBRO_MAX) throw new ErrorHttp(400, 'El monto es demasiado alto');
+    if (Math.round(b.monto * 100) / 100 !== b.monto) throw new ErrorHttp(400, 'El monto admite hasta 2 decimales');
+    if (!MEDIOS_COBRO.includes(b.medio)) throw new ErrorHttp(400, 'Elegí cómo te pagó: efectivo, transferencia u otro');
+    if (b.nota !== undefined && b.nota !== null && typeof b.nota !== 'string') throw new ErrorHttp(400, 'La nota tiene que ser un texto');
+    if (b.saldoVisto !== undefined && (!num(b.saldoVisto) || b.saldoVisto < 0)) throw new ErrorHttp(400, 'El saldo que ves no es válido');
+    const guarda = K.copid(c.id, b.opId); let n = Number(await almacen.leer(guarda)) || 0;
+    if (n) { const x = await almacen.leer(K.cobro(c.id, n)); if (x) return { cobro: publicoCobro(JSON.parse(x)), repetido: true }; }
+    let cl = null;
+    if (!n) {
+      cl = (await clientesDe(c)).find(x => esObjeto(x) && x.id === b.cid);
+      if (!cl) throw new ErrorHttp(404, 'Ese cliente no tiene deuda en los datos del local (o el programa del local necesita actualizarse)');
+      if (!(cl.saldo > 0.004)) throw new ErrorHttp(409, 'Ese cliente no tiene deuda');
+      if (b.monto > cl.saldo + 0.004) throw new ErrorHttp(400, 'El monto es mayor que la deuda');
+      const rec = await cobrosRecientes(c); if (rec.filter(x => x.estado === 'pendiente' && !vencido(x)).length >= COBROS_PENDIENTES_MAX) throw new ErrorHttp(429, 'Hay demasiados cobros pendientes: esperá a que el local los confirme');
+      n = Number(await almacen.sumar(K.cobron(c.id)));
+      if (!(await almacen.crearSiNo(guarda, String(n)))) { n = Number(await almacen.leer(guarda)); const x = await almacen.leer(K.cobro(c.id, n)); if (x) return { cobro: publicoCobro(JSON.parse(x)), repetido: true }; }
+    }
+    const it = { opId: b.opId, cid: b.cid, cn: cl ? String(cl.n || '').slice(0, 80) : '', monto: b.monto, medio: b.medio, nota: (b.nota || '').trim().slice(0, 120), saldoVisto: num(b.saldoVisto) ? b.saldoVisto : (cl ? cl.saldo : 0), quien: 'dueño (celular)', cuando: iso(), estado: 'pendiente', motivo: '' };
+    await almacen.escribir(K.cobro(c.id, n), JSON.stringify(it)); await reescribirCola(c); await almacen.sumar(K.cmdv(c.id));
+    return { cobro: publicoCobro(it), repetido: false };
+  }
+  // La PC confirma: 'aplicado' (ya guardó el pago), 'rechazado' (con motivo) o 'revision' (hay que mirarlo en el local). Idempotente.
+  async function ackCobros(c, resultados) {
+    let cambiados = 0;
+    for (const r of resultados) {
+      if (!['aplicado', 'rechazado', 'revision'].includes(r.estado)) throw new ErrorHttp(400, 'Resultado inválido');
+      const n = Number(await almacen.leer(K.copid(c.id, r.id))) || 0, txt = n ? await almacen.leer(K.cobro(c.id, n)) : null; if (!txt) continue;
+      const it = JSON.parse(txt); if (it.estado !== 'pendiente') continue;
+      it.estado = r.estado; it.motivo = typeof r.motivo === 'string' ? r.motivo.slice(0, 160) : ''; it.resuelto = iso();
+      await almacen.escribir(K.cobro(c.id, n), JSON.stringify(it)); cambiados++;
+    }
+    if (cambiados) { await reescribirCola(c); await almacen.sumar(K.cmdv(c.id)); }
+    return cambiados;
   }
   async function stockDe(c) {
     if (c.modo === 'dif') { const t = await almacen.leer(K.base(c.id)); return t ? desgz(t).stock || [] : []; }
@@ -120,20 +184,23 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   }
   const leerCambios = async c => publicos(await leerLista(c.id));
   // Cola de la PC: null = no hay cola todavía (comercio anterior a esta función).
-  const pendientes = async hash => { const t = await almacen.leer(K.cola(hash)); try { return t === null ? null : JSON.parse(t); } catch (e) { return []; } };
+  // Un cobro que la PC no tomó en 3 días ya no se le ofrece (la cola solo se reescribe cuando hay novedades, así que se filtra al leer).
+  const pendientes = async hash => { const t = await almacen.leer(K.cola(hash)); try { return t === null ? null : JSON.parse(t).filter(x => x.tipo !== 'cobro' || ahora() - Date.parse(x.cuando) <= COBRO_VENCE_DIAS * DIA_MS); } catch (e) { return []; } };
   const iniciarCola = c => almacen.crearSiNo(K.cola(c.tokenHash), '[]');
   // La PC confirma lo que aplicó o rechazó. Idempotente: lo que ya no está pendiente no se toca.
   async function ackCambios(c, resultados) {
     if (!Array.isArray(resultados) || resultados.length > 50) throw new ErrorHttp(400, '"resultados" debe ser una lista de hasta 50');
     const lista = await leerLista(c.id); let cambiados = 0;
-    for (const r of resultados) {
-      if (!esObjeto(r) || typeof r.id !== 'string' || !['aplicado', 'rechazado'].includes(r.estado)) throw new ErrorHttp(400, 'Resultado inválido');
+    for (const r of resultados) if (!esObjeto(r) || typeof r.id !== 'string' || typeof r.estado !== 'string') throw new ErrorHttp(400, 'Resultado inválido');
+    cambiados += await ackCobros(c, resultados.filter(r => r.tipo === 'cobro'));
+    for (const r of resultados.filter(r => r.tipo !== 'cobro')) {
+      if (!['aplicado', 'rechazado'].includes(r.estado)) throw new ErrorHttp(400, 'Resultado inválido');
       const it = lista.find(x => x.id === r.id && x.estado === 'pendiente'); if (!it) continue;
       it.estado = r.estado; it.motivo = typeof r.motivo === 'string' ? r.motivo.slice(0, 120) : ''; it.resuelto = iso(); cambiados++;
     }
     if (cambiados) await guardarLista(c, lista);
     return { ok: true, cambiados };
   }
-  return { guardarFoto, leerFoto, aplicarOps, crearCambio, leerCambios, pendientes, iniciarCola, ackCambios };
+  return { guardarFoto, leerFoto, aplicarOps, crearCambio, crearCobro, leerCobros, leerCambios, pendientes, iniciarCola, ackCambios };
 }
 module.exports = { crear, ErrorHttp, CAMPOS_ESTADO, estadoDe, conEstado, ventasPorDia, esObjeto };

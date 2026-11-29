@@ -1,5 +1,12 @@
 # Novedades de StockProject
 
+## 5.8.0
+- **Almacén y venta por peso:** correcciones al vender por kilo, los kilos vendidos se ven aparte y hay aviso de stock mínimo en kg. ARCA ya no puede pedir dos facturas por la misma venta.
+- **Cierre de caja "ciego":** quien cierra cuenta el efectivo sin ver cuánto debería haber; el dueño ve el esperado y la diferencia, y puede corregir un cierre dejando el motivo. Retiros, gastos, devoluciones e ingresos de efectivo se cargan aparte, sin cerrar la caja.
+- **Permisos por usuario:** elegís quién ve costos y márgenes, cambia precios, da descuentos o anula ventas.
+- **Ticket nuevo:** logo opcional, papel de 58 u 80 mm, datos fiscales y vuelto.
+- **Panel Horarios** para ver los horarios del equipo.
+- **Panel del celular:** cada empresa entra a su propio panel.
 ## 5.7.3
 - **Promos:** al armar una promo podés elegir cualquier producto del inventario (con buscador, por categoría y también los que se venden por kilo).
 

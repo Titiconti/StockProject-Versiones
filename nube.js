@@ -52,7 +52,7 @@ function proyeccion(db, ahora = Date.now()) {
   const saldo = new Map(), sum = (id, n) => saldo.set(id, (saldo.get(id) || 0) + n);
   (db.sales || []).forEach(s => { if (s.cid != null && !s.void && s.pay === 'Cuenta corriente') sum(s.cid, s.total); });
   (db.cargos || []).forEach(x => sum(x.cid, x.amount)); (db.pays || []).forEach(p => sum(p.cid, -p.amount));
-  const clientes = (db.clients || []).map(c => ({ n: c.name, saldo: r2(saldo.get(c.id) || 0) })).filter(c => Math.abs(c.saldo) >= 0.005);
+  const clientes = (db.clients || []).map(c => ({ id: c.id, n: c.name, saldo: r2(saldo.get(c.id) || 0) })).filter(c => Math.abs(c.saldo) >= 0.005);
   const bajas = (db.desv || []).filter(v => !v.void && dia(v.date) >= desde).slice(-300).map(v => ({ fecha: v.date, motivo: v.reason || '', detalle: (v.items || []).map(i => i.qty + ' x ' + i.name).join(', '), usuario: v.user || null }));
   const vencimientos = []; prods.forEach(p => (p.lots || []).forEach(l => { if (l.exp && l.qty > 0 && l.exp <= en30) vencimientos.push({ n: p.name, lote: l.n, cant: cant(p, l.qty), vence: l.exp, estado: l.exp < hoy ? 'vencido' : 'porvencer' }); }));
   // Últimos movimientos de baldes de la heladería (db.baldes, opcional): quién, cuándo, qué gusto y si entró un balde o se ajustó lo que queda.
@@ -200,6 +200,7 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
       const r = await enviar(c.url + '/ingesta/pendientes', { method: 'GET', headers: { Authorization: 'Bearer ' + t } });
       if (!r.ok || !r.json) return;
       const j = await r.json(), lista = j && Array.isArray(j.pendientes) ? j.pendientes : []; if (!lista.length) return;
+      if (token() !== t) return;   // se cambió de empresa mientras bajaba la lista: esos pedidos son de otro panel
       const res = await aplicar(lista); if (!Array.isArray(res) || !res.length) return;
       await enviar(c.url + '/ingesta/ack', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ resultados: res }) });
       avisar();   // el precio nuevo también tiene que llegar a la foto del panel

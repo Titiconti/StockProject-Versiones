@@ -129,6 +129,7 @@ button.fila:hover{background:var(--tenue)}
 .tachado{text-decoration:line-through;color:var(--suave);font-weight:400}
 .nota{color:var(--suave);font-size:13px;margin:10px 4px 0}
 .enlace{background:none;border:0;padding:0 2px;min-height:44px;font-size:14px;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer}
+.cobro{padding:4px 0 12px}.cobro .campo{margin-top:8px}.cobro .edit .campo{width:150px;margin-top:0}.cobro .primario{margin-top:12px}.cobro .cobro-aviso{margin:8px 0 0;font-size:13px;color:var(--suave)}
 .edit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0 10px}.edit .campo{width:140px}.edit .primario{width:auto;padding:0 18px}
 .subt{font-size:14px;font-weight:600;color:var(--suave);margin:18px 4px 8px}
 .subt:first-child{margin-top:2px}
@@ -602,6 +603,77 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     cont.appendChild(g2);
   }
 
+  // ---------- Cobro de una deuda desde el celular ----------
+  // El celular nunca baja la deuda por su cuenta: manda el pedido (con un opId propio, así repetirlo no cobra dos veces) y muestra
+  // Pendiente hasta que la computadora del local lo aplica y confirma. Sin caja y sin comprobante: solo baja la deuda del cliente.
+  var cobroSel = null, avisoCobro = '', enviandoCobro = false;
+  var MEDIOS_COBRO = ['Efectivo', 'Transferencia', 'Otro'];
+  function cobrosLista() { return lista(datos && datos.cobros); }
+  function nuevoOpId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    var a = new Uint8Array(16); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256); }
+    return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  // El opId queda guardado mientras el cobro no se confirme como enviado: si se corta la conexión o se recarga la página, reintentar usa el mismo.
+  function opIdDe(cid) {
+    var k = 'sp_cobro_' + cid;
+    try { var g = sessionStorage.getItem(k); if (g) return g; var n = nuevoOpId(); sessionStorage.setItem(k, n); return n; } catch (e) { return nuevoOpId(); }
+  }
+  function olvidarOpId(cid) { try { sessionStorage.removeItem('sp_cobro_' + cid); } catch (e) {} }
+  function estadoCobro(c) {
+    if (c.estado === 'aplicado') return ['ok', 'Confirmado'];
+    if (c.estado === 'rechazado') return ['mal', 'Rechazado'];
+    if (c.estado === 'revision') return ['avi', 'Requiere revisión'];
+    if (c.estado === 'vencido') return ['mal', 'Sin respuesta del local'];
+    return ['avi', 'Pendiente de confirmar'];
+  }
+  function detalleCobro(c) {
+    if (c.estado === 'vencido') return 'El local no respondió: no se cobró nada. Revisalo antes de cobrar de nuevo.';
+    if (c.estado === 'pendiente') return 'Espera al local (la computadora del negocio tiene que estar prendida)';
+    return txt(c.motivo);
+  }
+  function enviarCobro(c) {
+    if (enviandoCobro || !cobroSel) return;
+    var s = cobroSel, v = Number(String(s.monto).trim().replace(',', '.')), saldo = num(c.saldo);
+    if (!(v > 0) || !isFinite(v)) { avisoCobro = 'Escribí un monto mayor que 0.'; return montar(); }
+    if (Math.round(v * 100) / 100 !== v) { avisoCobro = 'El monto admite hasta 2 decimales.'; return montar(); }
+    if (v > saldo + 0.004) { avisoCobro = 'El monto no puede ser mayor que la deuda (' + plata(saldo) + ').'; return montar(); }
+    enviandoCobro = true; avisoCobro = ''; montar();
+    fetch('/api/cobro', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opId: s.opId, cid: c.id, monto: v, medio: s.medio, nota: s.nota, saldoVisto: saldo }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        enviandoCobro = false;
+        if ((x.s === 201 || x.s === 200) && x.j.cobro) {
+          cobroSel = null; olvidarOpId(c.id);
+          avisoCobro = x.j.repetido ? 'Ese cobro ya estaba enviado: no se cobra dos veces.' : 'Enviado. Queda Pendiente de confirmar hasta que el local lo registre; la deuda baja recién cuando lo confirma.';
+          if (datos) datos.cobros = [x.j.cobro].concat(cobrosLista().filter(function (o) { return o.opId !== x.j.cobro.opId; }));
+          cargar();
+        } else if (x.s === 401) pedirClave('La sesión se cerró. Ingresá de nuevo.');
+        else avisoCobro = (x.j && x.j.error) || 'No se pudo enviar el cobro. Probá de nuevo.';
+        montar();
+      }).catch(function () { enviandoCobro = false; avisoCobro = 'No se pudo conectar. No se envió nada confirmado: podés tocar de nuevo, no se cobra dos veces.'; montar(); });
+  }
+  function formCobro(c) {
+    var s = cobroSel, saldo = num(c.saldo), sync = datos && datos.ultimaSync ? ' · datos de las ' + fecha(datos.ultimaSync, fmt.hora) : '';
+    var im = h('input', { class: 'campo', type: 'text', inputmode: 'decimal', 'aria-label': 'Monto a cobrar', value: s.monto, oninput: function () { s.monto = im.value; } });
+    var md = h('select', { class: 'campo', 'aria-label': 'Medio de pago', onchange: function () { s.medio = md.value; } },
+      MEDIOS_COBRO.map(function (m) { return h('option', { value: m, selected: m === s.medio }, m); }));
+    var nt = h('input', { class: 'campo', type: 'text', maxlength: '120', placeholder: 'Nota (opcional)', 'aria-label': 'Nota del cobro', value: s.nota, oninput: function () { s.nota = nt.value; } });
+    return h('div', { class: 'cobro' },
+      h('div', { class: 'det' }, 'Deuda que ves: ' + plata(saldo) + sync),
+      h('div', { class: 'edit' }, im, h('button', { type: 'button', class: 'enlace', onclick: function () { s.monto = String(Math.round(saldo * 100) / 100); im.value = s.monto; } }, 'Toda la deuda')),
+      md, nt,
+      avisoCobro ? h('p', { class: 'cobro-aviso', role: 'status' }, avisoCobro) : null,
+      h('button', { type: 'button', class: 'primario', disabled: enviandoCobro, onclick: function () { enviarCobro(c); } }, enviandoCobro ? 'Enviando…' : 'Confirmar cobro'),
+      h('button', { type: 'button', class: 'enlace', onclick: function () { cobroSel = null; avisoCobro = ''; montar(); } }, 'Cancelar'));
+  }
+  function accionCobro(c) {
+    if (c.id == null) return null;   // programa del local viejo: todavía no manda el número de cliente
+    if (cobroSel && cobroSel.cid === c.id) return formCobro(c);
+    if (cobrosLista().some(function (x) { return x.cid === c.id && x.estado === 'pendiente'; })) return h('div', { class: 'det' }, 'Cobro pendiente de confirmar');
+    return h('button', { type: 'button', class: 'enlace', onclick: function () { cobroSel = { cid: c.id, opId: opIdDe(c.id), monto: String(Math.round(num(c.saldo) * 100) / 100), medio: 'Efectivo', nota: '' }; avisoCobro = ''; montar(); } }, 'Registrar cobro');
+  }
+
   // ---------- Clientes ----------
   function vistaClientes(cont) {
     if (!foto()) { cont.appendChild(sinDatos()); return; }
@@ -611,14 +683,20 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     var td = deben.reduce(function (s, c) { return s + num(c.saldo); }, 0), tf = favor.reduce(function (s, c) { return s - num(c.saldo); }, 0);
     cont.appendChild(tarjeta('Total adeudado por clientes', '', h('div', { class: 'grande', style: td > 0 ? 'color:var(--texto)' : null }, plata(td)),
       h('p', { class: 'comp' }, deben.length + (deben.length === 1 ? ' cliente debe' : ' clientes deben') + (tf > 0 ? ' · Saldos a favor de clientes: ' + plata(tf) : ''))));
-    function bloque(tit, l, vacio, clase, rot) {
+    var rec = cobrosLista();
+    if (avisoCobro && !cobroSel) cont.appendChild(h('p', { class: 'nota', role: 'status' }, avisoCobro));
+    if (rec.length) cont.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Cobros recientes'), rec.slice(0, 8).map(function (c) {
+      var e = estadoCobro(c);
+      return fila(txt(c.cn) || 'Cliente', plata(c.monto) + ' · ' + txt(c.medio) + ' · ' + fecha(c.cuando) + (detalleCobro(c) ? ' · ' + detalleCobro(c) : ''), eti(e[0], e[1]));
+    })));
+    function bloque(tit, l, vacio, clase, rot, conCobro) {
       cont.appendChild(h('h2', { class: 'subt' }, tit));
       if (!l.length) { cont.appendChild(h('div', { class: 'tarj' }, h('p', { class: 'vacio' }, vacio))); return; }
       var L = h('div', { class: 'lista' });
-      l.forEach(function (c) { L.appendChild(h('div', { class: 'it' }, fila(txt(c.n) || 'Sin nombre', null, [h('div', { class: 'imp' }, plata(Math.abs(num(c.saldo)))), eti(clase, rot)]))); });
+      l.forEach(function (c) { L.appendChild(h('div', { class: 'it' }, fila(txt(c.n) || 'Sin nombre', null, [h('div', { class: 'imp' }, plata(Math.abs(num(c.saldo)))), eti(clase, rot)]), conCobro ? accionCobro(c) : null)); });
       cont.appendChild(L);
     }
-    bloque('Deudas', deben, 'Ningún cliente debe plata.', 'avi', 'Debe');
+    bloque('Deudas', deben, 'Ningún cliente debe plata.', 'avi', 'Debe', true);
     bloque('Saldos a favor', favor, 'Ningún cliente tiene saldo a favor.', 'ok', 'A favor');
   }
 

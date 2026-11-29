@@ -272,7 +272,24 @@ app.whenReady().then(() => {
     if (r.cambios.length && win && !win.isDestroyed()) win.webContents.send('precios:cambiados', { cambios: r.cambios, rev: r.rev, ajustes: r.ajustes, ajid: r.ajid, preciosCel: r.preciosCel });
     return r.resultados;
   };
-  const nube = require('./nube')({ aplicar: aplicarPrecios, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',
+  // Cobros de deudas pedidos desde el celular (misma vía y misma autoridad que los precios): no entran a ninguna caja, solo bajan la deuda del cliente.
+  const aplicadorCobros = require('./cobros-remoto')({ leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev() });
+  const aplicarCobros = lista => {
+    let r; try { r = aplicadorCobros(lista); } catch (x) { r = null; }
+    if (!r) return null;
+    r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'cobro.celular', x.id.slice(0, 8) + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
+    if (r.resultados.length && win && !win.isDestroyed() && r.rev !== undefined) win.webContents.send('cobros:cambiados', { aplicados: r.aplicados, revision: r.resultados.filter(x => x.estado === 'revision').length, rev: r.rev, pays: r.pays, payid: r.payid, cobrosCel: r.cobrosCel });
+    return r.resultados;
+  };
+  // La cola de la PC trae los dos tipos de pedido: los cobros (tipo 'cobro') y los cambios de precio.
+  const aplicarRemotos = lista => {
+    const esCobro = x => !!x && x.tipo === 'cobro', salida = [];
+    const p = lista.filter(x => !esCobro(x)), c = lista.filter(esCobro);
+    if (p.length) { const r = aplicarPrecios(p); if (r) salida.push(...r); }
+    if (c.length) { const r = aplicarCobros(c); if (r) salida.push(...r); }
+    return salida.length ? salida : null;
+  };
+  const nube = require('./nube')({ aplicar: aplicarRemotos, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',
     proteger: t => safeStorage.isEncryptionAvailable() ? 'ss:' + safeStorage.encryptString(t).toString('base64') : t,
     desproteger: t => String(t).startsWith('ss:') ? safeStorage.decryptString(Buffer.from(String(t).slice(3), 'base64')) : t });
   ipcMain.handle('nube:estado', () => conSesion() ? nube.estado() : { activo: false });

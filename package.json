@@ -1,7 +1,7 @@
 {
   "name": "stockproject",
   "productName": "StockProject",
-  "version": "5.7.3",
+  "version": "5.8.0",
   "description": "StockProject - Punto de venta e inventario",
   "author": "StockProject",
   "main": "main.js",
@@ -29,6 +29,7 @@
       "escpos.js",
       "impresion-escpos.js",
       "precios-remoto.js",
+      "cobros-remoto.js",
       "usuarios.js",
       "empresas.js",
       "monedas.js",
