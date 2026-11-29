@@ -223,6 +223,8 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
     armar(Math.max(DEBOUNCE, ultInicio + ENTRE_ENVIOS - ahora()));
   }  function iniciar() { if (timer || !(conf().activo || conf().pendiente)) return; timer = programar(() => { sincronizar(); }, cada); if (timer && timer.unref) timer.unref(); sincronizar(); siguienteConsulta(5000); }
   function detener() { if (timer) { cancelar(timer); timer = null; } if (espera) { noEsperar(espera); espera = null; } if (timerC) { noEsperar(timerC); timerC = null; } }
-  return { estado, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave };
+  // Dirección y clave de instalación para que el programa mande avisos al servidor (incidentes.js). Solo para el proceso principal.
+  const credenciales = () => { const c = conf(), t = token(); return c.url && t && urlOk(c.url) ? { url: c.url, token: t } : null; };
+  return { estado, credenciales, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave };
 }
 module.exports = crear; module.exports.proyeccion = proyeccion; module.exports.LATIDO = LATIDO; module.exports.errorClave = errorClave;

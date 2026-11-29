@@ -146,6 +146,40 @@ module.exports = function ({ archivo, proteger, desproteger, post, ahora = () =>
       return { ok: true, ptos, ptoVtaOk: !!mio && !mio.bloqueado && !mio.baja, ptoVtaMsg: !mio ? 'El punto de venta ' + c.ptoVta + ' no existe en ARCA para este CUIT (tiene que ser de tipo "Web Services").' : mio.bloqueado || mio.baja ? 'El punto de venta está bloqueado o dado de baja.' : '', ambiente: c.ambiente };
     } catch (e) { return falla(e); }
   });
+  // Control liviano para el arranque y para «Probar conexión»: estado de los servidores de ARCA (FEDummy), validez del certificado y del ticket de acceso
+  // (WSAA) y punto de venta. No emite ni consulta comprobantes. Devuelve { ok, tipo, ... } con tipo: ok · cert_por_vencer · cert_vencido · cert_no_asociado ·
+  // pto_venta · sin_conexion · servicio_caido · respuesta_inesperada · error_programa. { omitido: true } si ARCA no está conectado todavía.
+  const DIAS_AVISO = 15;
+  const verificar = () => enCola(async () => {
+    const d = leer(), c = cfgDe(d);
+    if (!listoDe(d)) return { omitido: true, tipo: 'no_configurado' };
+    const ic = infoCert(d);
+    if (ic.vencido) return { ok: false, tipo: 'cert_vencido', err: 'El certificado venció', vence: ic.vence };
+    const dias = ic.vence ? Math.floor((ic.vence - ahora()) / 864e5) : null;
+    try {
+      const dm = await api.dummy(c.ambiente);
+      const caidos = Object.entries({ aplicacion: dm.app, base: dm.db, autenticacion: dm.auth }).filter(([, v]) => v !== 'OK').map(([k]) => k);
+      if (caidos.length) return { ok: false, tipo: 'servicio_caido', err: 'ARCA informa servidores sin responder: ' + caidos.join(', ') };
+      let ta; try { ta = await credencial(d, c.ambiente); } catch (e) { if (/ya posee un TA/i.test(String(e.message))) return { ok: true, tipo: dias != null && dias <= DIAS_AVISO ? 'cert_por_vencer' : 'ok', dias, vence: ic.vence, ambiente: c.ambiente }; throw e; }
+      const ptos = await api.puntosVenta(c.ambiente, ta, c.cuit), mio = ptos.find(p => p.nro === c.ptoVta);
+      if (!mio || mio.bloqueado || mio.baja) return { ok: false, tipo: 'pto_venta', err: !mio ? 'el punto de venta ' + c.ptoVta + ' no existe en ARCA para este CUIT' : 'el punto de venta está bloqueado o dado de baja', ambiente: c.ambiente };
+      return { ok: true, tipo: dias != null && dias <= DIAS_AVISO ? 'cert_por_vencer' : 'ok', dias, vence: ic.vence, taVence: ta.exp, ambiente: c.ambiente };
+    } catch (e) { return clasificarError(e); }
+  });
+  function clasificarError(e) {
+    const m = String((e && e.message) || e).slice(0, 300);
+    if (!(e instanceof ws.ErrorArca) && /decrypt|descifr|safeStorage|ciphertext/i.test(m)) return { ok: false, tipo: 'clave_ilegible', err: m };   // Windows no puede abrir la clave guardada: es del equipo del usuario
+    if (e && e.sinConexion) return { ok: false, tipo: e.red ? 'sin_conexion' : 'servicio_caido', err: m, ...(e.http ? { http: e.http } : {}) };
+    if (e && e.inesperada) return { ok: false, tipo: 'respuesta_inesperada', err: m };
+    if (e && (e.fault || e.errores)) {
+      if (/venci|expir/i.test(m)) return { ok: false, tipo: 'cert_vencido', err: m };
+      if (/asociado al servicio|no apareci|autorizad|computador fiscal/i.test(m)) return { ok: false, tipo: 'cert_no_asociado', err: m };
+      if (/punto de venta|PtoVta/i.test(m)) return { ok: false, tipo: 'pto_venta', err: m };
+      return { ok: false, tipo: 'respuesta_inesperada', err: m };
+    }
+    if (e instanceof ws.ErrorArca) return { ok: false, tipo: 'respuesta_inesperada', err: m };
+    return { ok: false, tipo: 'error_programa', err: m };   // error de nuestro código (no de ARCA ni del usuario)
+  }
   const tipos = () => enCola(async () => {
     const d = leer(), c = cfgDe(d); if (!listoDe(d)) return { ok: false, err: 'Falta configurar ARCA' };
     try { return { ok: true, tipos: await api.tiposComprobante(c.ambiente, await credencial(d, c.ambiente), c.cuit) }; } catch (e) { return falla(e); }
@@ -190,6 +224,6 @@ module.exports = function ({ archivo, proteger, desproteger, post, ahora = () =>
     } catch (e) { return e.fault || e.errores ? (guardarJr(null), falla(e)) : falla(e); }   // sin conexión: el intento queda anotado para consultar antes de reintentar
   });
 
-  return { estado, guardarConfig, generarCsr, cargarCertificado, probar, tipos, facturar: v => emitir(v), notaCredito: (v, orig) => emitir(v, orig), qrSvg };
+  return { estado, guardarConfig, generarCsr, cargarCertificado, probar, verificar, tipos, facturar: v => emitir(v), notaCredito: (v, orig) => emitir(v, orig), qrSvg };
 };
 Object.assign(module.exports, { cuitValido, tipoDe, importes, armarQr, qrSvg, receptorOk, QR_URL });
