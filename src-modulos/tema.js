@@ -123,6 +123,10 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 /* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
 #k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
 #k th,#k td{white-space:normal;overflow-wrap:normal;padding:9px 5px;font-size:12.5px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap}#k td:last-child{overflow-wrap:anywhere;min-width:150px}
+/* Ticket (solo la tarjeta de Configuración): vista previa con filas izquierda/derecha como el ticket impreso, y la fila del logo */
+#tk_prev .r{display:flex;justify-content:space-between;gap:8px}#tk_prev hr{border:0;border-top:1px dashed #000;margin:6px 0}
+.cfg-pane .form>.tk-logo{grid-column:1/-1}.tk-logo-f{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 18px}.tk-on{display:flex!important;align-items:center;gap:10px;margin:0 0 10px!important;font-weight:600!important}
+.tk-sz{display:flex;align-items:center;gap:10px}.tk-sz label{margin:0!important}.tk-sz select{width:auto;min-width:140px}.tk-logo .mu{font-size:13px;margin-top:8px;line-height:1.45}
 ::placeholder{color:var(--mu);opacity:1}
 .tag{color:color-mix(in srgb,var(--ok) 78%,var(--tx))}.tag.low{color:color-mix(in srgb,var(--warn) 78%,var(--tx))}.tag.out{color:color-mix(in srgb,var(--bad) 78%,var(--tx))}.p em{color:color-mix(in srgb,var(--ac) 85%,var(--tx))}
 #cf_av .opt,#g_tabs .opt,#g_ws .opt{border:0;padding:5px 2px;margin:0}
