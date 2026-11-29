@@ -18,7 +18,7 @@ const assert = require('assert'), crear = require('../nube'), { proyeccion } = c
   assert(f.ventas.find(v => v.id === 4).anulada); assert.deepStrictEqual(f.ventas.find(v => v.id === 3).items[0], { n: 'Jamón', q: 0.15, u: 'kg', p: 12000, t: 1800 });
   const st = n => f.stock.find(x => x.n === n); assert.deepStrictEqual([st('Yerba').disp, st('Yerba').estado], [3, 'bajo'], 'vendible, sin los vencidos'); assert.deepStrictEqual([st('Jamón').disp, st('Jamón').u, st('Jamón').estado], [2.5, 'kg', 'ok']);
   assert.strictEqual(st('Vencido').estado, 'vencido'); assert.strictEqual(st('Remera'), undefined, 'el producto principal de variantes no es stock');
-  assert.deepStrictEqual(f.clientes, [{ n: 'Luis', saldo: 1500 }], 'solo nombre y saldo, y solo quien tiene saldo');
+  assert.deepStrictEqual(f.clientes, [{ id: 1, n: 'Luis', saldo: 1500 }], 'solo número, nombre y saldo, y solo quien tiene saldo');
   assert.deepStrictEqual([f.cajas[0].esperado, f.cajas[0].vendido, f.cajas[0].porMedio.Efectivo], [2350, 3800, 1800], 'efectivo: 100 + 1800 + 500 − 50; la anulada no cuenta');
   assert.strictEqual(f.bajas[0].costo, undefined, 'la foto del panel no lleva el costo de compra'); assert(f.bajas[0].detalle, 'la baja sí sale, sin costo'); assert(f.vencimientos.some(v => v.n === 'Vencido' && v.estado === 'vencido') && f.vencimientos.some(v => v.n === 'Jamón' && v.estado === 'porvencer'));
   // qué NO se envía

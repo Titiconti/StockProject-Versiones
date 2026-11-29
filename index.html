@@ -2688,6 +2688,14 @@ PCEL.refrescar=info=>{if(!info||!Array.isArray(info.cambios)||!info.cambios.leng
   const c0=info.cambios[0];toast('El dueño cambió el precio de '+c0.nombre+' desde el celular'+(info.cambios.length>1?' (y '+(info.cambios.length-1)+' más)':''));
   if(!document.querySelector('.ov'))draw()};
 if(ED&&sp.precios)sp.precios.alCambiar(PCEL.refrescar);
+// Cobros de deudas registrados desde el celular: la PC ya los guardó (proceso principal); acá se trae lo nuevo a la ventana para no pisarlo al guardar.
+PCEL.cobros=info=>{if(!info||!Array.isArray(info.pays))return;
+  db.pays=info.pays;db.payid=info.payid;if(Array.isArray(info.cobrosCel))db.cobrosCel=info.cobrosCel;
+  if(typeof info.rev==='number'){rev=info.rev;db.rev=info.rev}
+  (info.aplicados||[]).slice(0,3).forEach(a=>toast('Cobro desde el celular: '+a.cliente+' pagó '+fmt(a.monto)));
+  if(info.revision)toast('Hay '+info.revision+' cobro(s) del celular para revisar: la deuda cambió en el local');
+  if(!document.querySelector('.ov'))draw()};
+if(ED&&sp.cobrosCel)sp.cobrosCel.alCambiar(PCEL.cobros);
 </script>
 <script>
 // ===== Cobro con Mercado Pago (QR en pantalla y terminal Point), con la cuenta del propio comercio =====

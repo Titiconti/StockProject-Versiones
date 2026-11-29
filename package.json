@@ -27,6 +27,7 @@
       "arca.js",
       "arca-ws.js",
       "precios-remoto.js",
+      "cobros-remoto.js",
       "usuarios.js",
       "empresas.js",
       "monedas.js",
