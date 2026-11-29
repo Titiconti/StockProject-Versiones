@@ -30,6 +30,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   // Observaciones que dejó el empleado sobre su cierre (no cambian ningún importe): las ve quien ve el arqueo, salvo las propias.
   (db.cajas||[]).filter(c=>verArqueo&&c.cierre&&(c.observaciones||[]).length&&UT.dk(c.cierre)>=UT.add(UT.hoy(),-14)).forEach(c=>{const u=c.observaciones[c.observaciones.length-1];if(typeof CJ!=='undefined'&&u.uid===CJ.yo().uid&&u.uid)return;o.push({t:'caja',k:'o'+c.id+'-'+c.observaciones.length,cls:'low',txt:`${u.user} dejó una observación sobre su cierre del ${new Date(c.cierre).toLocaleDateString('es-AR')}: «${u.txt}».`,ir:'k'})});
   if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
+  if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------
