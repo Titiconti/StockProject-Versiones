@@ -39,7 +39,7 @@ CJ.ve=()=>can('caja','ver');CJ.puedeCorregir=()=>can('caja','editar');
 CJ.TIPOS={retiro:['egreso','Retiro de efectivo'],ingreso:['ingreso','Ingreso extraordinario'],gasto:['egreso','Gasto de caja'],devolucion:['egreso','Devolución en efectivo']};
 CJ.tipoMov=m=>m.tipo||(m.t==='ingreso'?'ingreso':'gasto');   // los movimientos viejos sin tipo: egreso = gasto (como se contaban)
 // Operar la caja (abrir, cerrar, retiros, ingresos extraordinarios, gastos) pide caja.crear, que el empleado hereda de ventas.crear.
-CJ.puedeTipo=()=>can('caja','crear');
+CJ.puedeTipo=tp=>can('caja','crear')&&(tp!=='devolucion'||can('devoluciones','crear'));
 CJ.nomMov=m=>(CJ.TIPOS[CJ.tipoMov(m)]||[,'Movimiento'])[1];
 // Resumen de control del turno que ve cualquiera: solo cantidades, nada que permita reconstruir el efectivo esperado.
 CJ.resumen=c=>{const T=db.sales.filter(s=>s.caja===c.id),V=T.filter(s=>!s.void),porMedio={},unidades={};
@@ -92,7 +92,7 @@ CJ.refocus=f=>{const d=()=>{if(f.isConnected&&document.activeElement!==f)f.focus
 CJ.close=()=>{const o=$('#cjov');if(o)o.remove()};
 CJ.drawBar=()=>{const b=$('#cjbar');if(!b||$('#v').classList.contains('hide'))return;const c=CJ.abierta();
   if(!c){b.innerHTML=`<span><b>Caja cerrada.</b> <span class="mu">${CJ.exige()?'Abrí la caja para poder cobrar.':'Podés abrir una caja para controlar el efectivo del turno.'}</span></span><span style="flex:1"></span><button class="btn" id="cj_ab">Abrir caja</button>`;return}
-  const k=CJ.calc(c),r=CJ.resumen(c);b.innerHTML=`${CJ.vieja(c)?'<span class="tag out">Abierta desde otro día: cerrala y abrí una nueva</span>':''}<span><b>${esc(c.caja)}</b> abierta por ${esc(c.user)} · ${new Date(c.abre).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span><span class="mu">Inicial ${fmt(c.ini)} · ${r.ventas} ${r.ventas===1?'venta':'ventas'}${CJ.ve()?' · Efectivo esperado <b>'+fmt(k.esperado)+'</b> · Vendido '+fmt(k.vendido):''}</span><span style="flex:1"></span><button class="btn sec" id="cj_rs">Resumen del turno</button><button class="btn sec" id="cj_mv">Movimientos de efectivo</button><button class="btn sec" id="cj_ce">Cerrar caja</button>`};
+  const k=CJ.calc(c),r=CJ.resumen(c);b.innerHTML=`${CJ.vieja(c)?'<span class="tag out">Abierta desde otro día: cerrala y abrí una nueva</span>':''}<span><b>${esc(c.caja)}</b> abierta por ${esc(c.user)} · ${new Date(c.abre).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span><span class="mu">Inicial ${fmt(c.ini)} · ${r.ventas} ${r.ventas===1?'venta':'ventas'}${CJ.ve()?' · Efectivo esperado <b>'+fmt(k.esperado)+'</b> · Vendido '+fmt(k.vendido):''}</span><span style="flex:1"></span><button class="btn sec" id="cj_rs">Resumen del turno</button><button class="btn sec" id="cj_mv">Movimientos de efectivo</button>${CJ.puedeDevolver()?'<button class="btn sec" id="cj_dv">Devolver una venta</button>':''}<button class="btn sec" id="cj_ce">Cerrar caja</button>`};
 // Resumen de control del turno: cantidades, productos, anulaciones y movimientos propios. Quien tiene caja.ver suma el esperado y los totales.
 CJ.formResumen=(c=CJ.abierta())=>{if(!c)return;const r=CJ.resumen(c),k=CJ.calc(c),L=Object.entries,R=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
   CJ.ov(`<h3>Resumen del turno</h3><p class="mu" style="margin-top:0">${esc(c.caja)} · ${esc(c.user)} · desde ${new Date(c.abre).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</p>
@@ -123,7 +123,7 @@ CJ.formCerrar=(msg,c=CJ.abierta())=>{if(!c)return;const k=CJ.calc(c),ve=CJ.ve(),
   const ad=()=>{if(!ve)return;const a=CJ.arqueo(c,medios());$('#cj_ad').innerHTML=a.err?a.err:Object.entries(a.out).map(([id,x])=>`${CJ.MEDIOS.find(m=>m[0]===id)[1]}: ${CJ.dif(x.dif)[1]}${Math.abs(x.dif)>=0.005?' '+fmt(x.dif):''}`).join(' · ')};
   CJ.MEDIOS.forEach(([id])=>{const e=$('#cj_m_'+id);if(e)e.oninput=ad});
   $('#cj_cok').onclick=()=>{const r=CJ.cerrar($('#cj_ct').value,$('#cj_cn').value,c,{retiro:$('#cj_rt').value,medios:medios()});if(r.err)return toast(r.err);CJ.close();draw();
-    if(!ve)return toast('Cierre registrado');const[,t]=CJ.dif(r.caja.dif),dm=Object.values(r.caja.arqueo||{}).filter(x=>Math.abs(x.dif)>=0.005).length;toast('Cierre registrado · '+t+(Math.abs(r.caja.dif)>=0.005?' '+fmt(r.caja.dif):'')+(dm?' · diferencia en '+dm+' medio(s) de pago':'')+' · Debía quedar en la caja '+fmt(r.caja.queda))}};
+    if(!ve)return toast('Cierre registrado · '+CJ.resultado(r.caja));const[,t]=CJ.dif(r.caja.dif),dm=Object.values(r.caja.arqueo||{}).filter(x=>Math.abs(x.dif)>=0.005).length;toast('Cierre registrado · '+t+(Math.abs(r.caja.dif)>=0.005?' '+fmt(r.caja.dif):'')+(dm?' · diferencia en '+dm+' medio(s) de pago':'')+' · Debía quedar en la caja '+fmt(r.caja.queda))}};
 // Corregir un cierre ya registrado (solo con permiso caja.editar): motivo obligatorio y queda el antes y el después.
 CJ.formCorregir=id=>{const c=db.cajas.find(x=>x.id===id);if(!c||!c.cierre||!CJ.puedeCorregir())return;
   CJ.ov(`<h3>Corregir cierre de caja</h3><p class="mu" style="margin-top:0">${esc(c.caja)} · ${esc(c.user)} · cerrada el ${new Date(c.cierre).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}. El cierre original queda guardado en el historial de correcciones.</p>
@@ -131,7 +131,7 @@ CJ.formCorregir=id=>{const c=db.cajas.find(x=>x.id===id);if(!c||!c.cierre||!CJ.p
   <div style="display:flex;gap:8px"><button class="btn" id="cj_xok">Guardar corrección</button><button class="btn sec" data-cjx="1">Cancelar</button></div>`);
   $('#cj_xok').onclick=()=>{const r=CJ.corregir(id,{contado:$('#cj_xc').value,retiro:$('#cj_xr')?$('#cj_xr').value:undefined,nota:$('#cj_xn').value},$('#cj_xm').value);if(r.err)return toast(r.err);CJ.close();draw();toast('Corrección registrada')}};
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.cjc){const c=(db.cajas||[]).find(x=>x.id===+t.dataset.cjc&&!x.cierre);if(c&&CJ.puedeCerrar(c))CJ.formCerrar('Vas a cerrar la caja de '+c.user+'. Contá el efectivo que quedó.',c)}else if(t.id==='cj_ab')CJ.formAbrir();else if(t.id==='cj_mv')CJ.formMov();else if(t.id==='cj_ce')CJ.formCerrar();else if(t.id==='cj_rs')CJ.formResumen();else if(t.dataset.cjk)CJ.formCorregir(+t.dataset.cjk);else if(t.dataset.cjx)CJ.close()});
+  if(t.dataset.cjc){const c=(db.cajas||[]).find(x=>x.id===+t.dataset.cjc&&!x.cierre);if(c&&CJ.puedeCerrar(c))CJ.formCerrar('Vas a cerrar la caja de '+c.user+'. Contá el efectivo que quedó.',c)}else if(t.id==='cj_ab')CJ.formAbrir();else if(t.id==='cj_mv')CJ.formMov();else if(t.id==='cj_ce')CJ.formCerrar();else if(t.id==='cj_rs')CJ.formResumen();else if(t.id==='cj_dv')CJ.formDevolver();else if(t.dataset.cjo)CJ.formObservar(+t.dataset.cjo);else if(t.dataset.cjk)CJ.formCorregir(+t.dataset.cjk);else if(t.dataset.cjx)CJ.close()});
 // Al cerrar sesión con la caja abierta: se pide el cierre (no se cierra sola ni se inventan valores).
 document.addEventListener('click',e=>{if(!e.target.closest('#salir'))return;if(CJ.abierta()){e.stopImmediatePropagation();e.preventDefault();CJ.formCerrar('Tenés la caja abierta. Cerrala antes de salir (contá el efectivo).')}},true);
 
@@ -155,6 +155,7 @@ CJ.extra=c=>{const L=[],ve=CJ.ve();if(ve&&c.traspaso&&Math.abs(c.traspaso.dif)>=
   if(c.cierre&&c.queda!=null)L.push(ve?`Retiro ${fmt(c.retiro||0)} · debía quedar ${fmt(c.queda)}${c.quedaDecl!=null?' · declaró que queda '+fmt(c.quedaDecl):''}`:`Retiro ${fmt(c.retiro||0)}${c.quedaDecl!=null?' · quedó '+fmt(c.quedaDecl):''}`);
   if(ve)Object.entries(c.arqueo||{}).forEach(([id,x])=>{const m=CJ.MEDIOS.find(y=>y[0]===id);if(m)L.push(`${esc(m[1])}: declarado ${fmt(x.dec)} / registrado ${fmt(x.reg)}${Math.abs(x.dif)>=0.005?` · <b>dif. ${fmt(x.dif)}</b>`:''}`)});
   if(ve)(c.correcciones||[]).forEach(x=>L.push(`<span class="tag low">Corregido</span> ${new Date(x.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})} por ${esc(x.user)}: contado ${fmt(x.antes.contado)} → ${fmt(x.despues.contado)} (dif. ${fmt(x.antes.dif)} → ${fmt(x.despues.dif)}) · motivo: ${esc(x.motivo)}`));
+  (c.observaciones||[]).forEach(o=>L.push('<span class="tag low">Observación</span> '+esc(o.user)+' ('+new Date(o.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})+'): '+esc(o.txt)));
   return L.length?'<br><span class="mu">'+L.join('<br>')+'</span>':''};
 CJ.drawHist=()=>{if($('#k').classList.contains('hide'))return;CJ.fix();const ve=CJ.ve(),yo=CJ.yo(),mias=db.cajas.filter(c=>ve||c.uid===yo.uid),su=$('#kh_u'),cu=su.value,us=[...new Set(mias.map(c=>c.user))];su.innerHTML='<option value="">Todos</option>'+us.map(u=>`<option>${esc(u)}</option>`).join('');su.value=us.includes(cu)?cu:'';
   {const se=$('#kh_e'),ev0=se.value;se.innerHTML='<option value="">Todas</option><option value="a">Abiertas</option><option value="c">Cerradas</option>'+(ve?'<option value="d">Con diferencia</option>':'');se.value=[...se.options].some(o=>o.value===ev0)?ev0:''}
@@ -165,12 +166,66 @@ CJ.drawHist=()=>{if($('#k').classList.contains('hide'))return;CJ.fix();const ve=
   $('#kh_s').innerHTML=`${L.length} ${L.length===1?'caja':'cajas'}${ve?` · Diferencia acumulada de las cerradas: <b>${fmt(cerr.reduce((a,c)=>a+c.dif,0))}</b>`:''}`;
   $('#kh_l').innerHTML=L.map(c=>{const k=c.cierre?c.tot:CJ.calc(c),[cl,t]=c.cierre?CJ.dif(c.dif):['','Abierta'],ab=`<span class="tag low">Abierta</span>${CJ.puedeCerrar(c)?` <button class="btn sec" data-cjc="${c.id}" style="padding:2px 8px">Cerrar</button>`:''}`,
       cie=c.cierre?F(c.cierre)+(c.cerro&&c.cerro!==c.user?'<br><span class="mu">por '+esc(c.cerro)+'</span>':''):ab,
-      obs=`${[c.nota,c.notaCierre].filter(Boolean).map(esc).join(' · ')||'-'}${(c.movs||[]).length?`<br><span class="mu">${c.movs.map(m=>esc(CJ.nomMov(m))+' '+fmt(m.monto)+' ('+esc(m.motivo)+')').join(' · ')}</span>`:''}${CJ.extra(c)}${c.cierre&&CJ.puedeCorregir()?`<br><button class="btn sec" data-cjk="${c.id}" style="padding:2px 8px">Corregir</button>`:''}`;
+      obs=`${[c.nota,c.notaCierre].filter(Boolean).map(esc).join(' · ')||'-'}${(c.movs||[]).length?`<br><span class="mu">${c.movs.map(m=>esc(CJ.nomMov(m))+' '+fmt(m.monto)+' ('+esc(m.motivo)+')').join(' · ')}</span>`:''}${CJ.extra(c)}${c.cierre&&CJ.puedeObservar(c)?`<br><button class="btn sec" data-cjo="${c.id}" style="padding:2px 8px">Dejar observación</button>`:''}${c.cierre&&CJ.puedeCorregir()?`<br><button class="btn sec" data-cjk="${c.id}" style="padding:2px 8px">Corregir</button>`:''}`;
     return ve?`<tr><td>${esc(c.user)}</td><td>${esc(c.caja)}</td><td>${F(c.abre)}</td><td>${cie}</td><td class="n">${fmt(c.ini)}</td><td class="n">${fmt(k.esperado)}</td><td class="n">${c.cierre?fmt(c.contado):'-'}</td><td class="n">${c.cierre?`${fmt(c.dif)} <span class="tag ${cl}">${t}</span>`:'-'}</td><td class="n">${fmt(k.vendido)}</td><td style="white-space:normal">${Object.entries(k.porMedio).map(([m,v])=>esc(m)+': '+fmt(v)).join('<br>')||'-'}</td><td style="white-space:normal;min-width:280px">${obs}</td></tr>`
-    :`<tr><td>${esc(c.user)}</td><td>${esc(c.caja)}</td><td>${F(c.abre)}</td><td>${cie}</td><td class="n">${fmt(c.ini)}</td><td class="n">${c.cierre?fmt(c.contado):'-'}</td><td class="n">${k.ventas!=null?k.ventas:'-'}</td><td>${c.cierre?'<span class="tag">Cierre registrado</span>':'<span class="tag low">Abierta</span>'}</td><td style="white-space:normal;min-width:280px">${obs}</td></tr>`}).join('')||`<tr><td colspan="${ve?11:9}" class="mu">Todavía no hay cajas registradas.</td></tr>`};
+    :`<tr><td>${esc(c.user)}</td><td>${esc(c.caja)}</td><td>${F(c.abre)}</td><td>${cie}</td><td class="n">${fmt(c.ini)}</td><td class="n">${c.cierre?fmt(c.contado):'-'}</td><td class="n">${k.ventas!=null?k.ventas:'-'}</td><td>${c.cierre?'<span class="tag '+(Math.abs(c.dif)<0.005?'':c.dif<0?'out':'low')+'">Cierre registrado</span><br><span class="mu">'+CJ.resultado(c)+'</span>':'<span class="tag low">Abierta</span>'}</td><td style="white-space:normal;min-width:280px">${obs}</td></tr>`}).join('')||`<tr><td colspan="${ve?11:9}" class="mu">Todavía no hay cajas registradas.</td></tr>`};
 ['#kh_u','#kh_d','#kh_h','#kh_e'].forEach(s=>$(s).onchange=CJ.drawHist);
 MODS.push(()=>{CJ.fix();CJ.drawBar();CJ.drawHist()});
 // Configuración > Mi negocio: exigir caja abierta para cobrar.
 {const n=$('#cfg_caja');if(n){n.insertAdjacentHTML('beforeend',`<div class="card" id="cfg_cajac" data-kw="caja abierta cobrar turno efectivo apertura cierre"><h3>Caja</h3><div class="aj"><div class="aj-t"><label for="cj_req">Exigir una caja abierta para cobrar ventas</label><p class="mu">Recomendado: cada empleado abre su caja con el dinero inicial y la cierra contando el efectivo al terminar el turno.</p></div><div class="aj-c"><input type="checkbox" id="cj_req"></div></div></div>`);
   $('#cj_req').onchange=()=>{if(!can('configuracion','editar')){$('#cj_req').checked=CJ.exige();return toast('Tu usuario no tiene permiso para esto')}db.cfg.cajaObligatoria=$('#cj_req').checked;save();draw();toast($('#cj_req').checked?'Se exige caja abierta para cobrar':'Ya no se exige caja abierta')};
   MODS.push(()=>{const c=$('#cj_req');if(c)c.checked=CJ.exige()})}}
+
+// ---------- Resultado del cierre para quien lo hizo, observaciones y devoluciones (v5.8.1) ----------
+// Resultado de un cierre YA GUARDADO. Se muestra solo después de confirmar (nunca en una caja abierta, ni al contar) y solo a quien cerró esa caja
+// (o a quien ve el arqueo): el monto declarado ya no se puede cambiar (validar.js) y corregirlo pide caja.editar, así que saberlo después no sirve para ajustar nada.
+// No revela lo que debía haber en el turno siguiente (el traspaso sigue reservado a caja.ver).
+CJ.resultado=c=>Math.abs(c.dif)<0.005?'Tu caja cerró bien':c.dif<0?'Tu caja cerró con un faltante de '+fmt(-c.dif):'Tu caja cerró con un sobrante de '+fmt(c.dif);
+// Observación del empleado al jefe sobre un cierre: se agrega al final (con autor y fecha) y no cambia ningún importe ni nada más.
+CJ.puedeObservar=c=>!!c.cierre&&(CJ.ve()||CJ.puedeCorregir()||c.uid===CJ.yo().uid||c.cerro===CJ.yo().user);
+CJ.observar=(id,txt)=>{const c=db.cajas.find(x=>x.id===id);if(!c||!c.cierre)return{err:'Esa caja no está cerrada'};if(!CJ.puedeObservar(c))return{err:'Solo podés dejar observaciones en tus propios cierres'};txt=String(txt||'').trim();if(!txt)return{err:'Escribí la observación'};
+  const y=CJ.yo();(c.observaciones=c.observaciones||[]).push({id:c.observaciones.length+1,date:new Date().toISOString(),user:y.user,uid:y.uid,txt:txt.slice(0,300)});save();return{ok:true}};
+CJ.formObservar=id=>{const c=db.cajas.find(x=>x.id===id);if(!c||!CJ.puedeObservar(c))return;
+  CJ.ov(`<h3>Observación sobre el cierre</h3><p class="mu" style="margin-top:0">${esc(c.caja)} · cerrada el ${new Date(c.cierre).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}. Se le avisa al dueño. <b>No cambia ningún importe</b>: el cierre queda como está.</p><div class="form"><div style="grid-column:1/-1"><label>¿Qué querés avisar?</label><input id="cj_ot" maxlength="300" placeholder="Ej.: me equivoqué al contar los billetes de $1000"></div></div><div style="display:flex;gap:8px"><button class="btn" id="cj_ook">Enviar observación</button><button class="btn sec" data-cjx="1">Cancelar</button></div>`);
+  $('#cj_ook').onclick=()=>{const r=CJ.observar(id,$('#cj_ot').value);if(r.err)return toast(r.err);CJ.close();draw();toast('Observación registrada: el dueño la va a ver')}};
+
+// Devolución en efectivo de (parte de) una venta. Solo en efectivo, de la caja abierta de quien la hace. Devuelve el stock exacto (por peso, promos y lotes) y no se puede devolver más de lo vendido.
+// Cada línea devuelta se mide en la unidad del stock: gramos si se vende por peso, unidades en el resto.
+CJ.puedeDevolver=()=>can('devoluciones','crear')&&can('caja','crear');
+CJ.stockDe=i=>UT.esKg(i)?UT.gDe(i):i.qty;
+CJ.yaDevuelto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=(m[x.i]||0)+x.q}));return m};
+CJ.yaDevueltoMonto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=CJ.r2((m[x.i]||0)+x.m)}));return m};
+CJ.netoLinea=(s,i)=>{const lin=x=>x.tot!=null?x.tot:x.qty*x.price,suma=s.items.reduce((a,x)=>a+lin(x),0);return CJ.r2(lin(i)*(suma>0?s.total/suma:1))};   // lo que realmente pagó la línea (con descuentos)
+// pedido: { [índice de línea]: cantidad en unidad de stock }. Devuelve { items:[{i,q,m}], monto } o { err }.
+CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anulada'};if(s.fe&&s.fe.cae)return{err:'Esa venta tiene factura de ARCA: anulala (se emite la nota de crédito)'};if(s.pay==='Cuenta corriente')return{err:'Esa venta quedó en cuenta corriente: no hay efectivo que devolver'};
+  const ya=CJ.yaDevuelto(s),yaM=CJ.yaDevueltoMonto(s),items=[];let monto=0;
+  for(const [k,v] of Object.entries(pedido||{})){const idx=+k,i=s.items[idx],q=+v;if(!i||!isFinite(q)||q<0)return{err:'Cantidad inválida'};if(q===0)continue;
+    const vendido=CJ.stockDe(i),resto=CJ.r2(vendido-(ya[idx]||0));if(q>resto+0.0005)return{err:'No se puede devolver más de lo vendido ('+i.name+': quedan '+(UT.esKg(i)?UT.kg3(resto):resto)+')'};
+    const neto=CJ.netoLinea(s,i),m=Math.abs(q-resto)<0.0005?CJ.r2(neto-(yaM[idx]||0)):CJ.r2(neto*q/vendido);items.push({i:idx,q,m});monto=CJ.r2(monto+m)}
+  if(!items.length)return{err:'Elegí qué se devuelve'};return{items,monto}};
+// Parte de los lotes que se usaron al vender, para devolver r de N.
+CJ.partes=(used,r,N)=>{if(!used||!used.length)return null;if(used[0].pid!==undefined)return used.map(u=>{const q=CJ.r2(u.q*r/N);return{pid:u.pid,q,lots:CJ.partes(u.lots,q,u.q)}});
+  let falta=r;const out=[];for(const u of used){const t=Math.min(u.qty,falta);if(t>0){out.push({n:u.n,exp:u.exp,qty:t});falta=CJ.r2(falta-t)}}return out};
+CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Necesitás una caja abierta para devolver efectivo'};if(!CJ.puedeDevolver())return{err:'Tu usuario no puede hacer devoluciones'};
+  const s=db.sales.find(x=>x.id===ventaId);motivo=String(motivo||'').trim();if(!motivo)return{err:'Escribí el motivo de la devolución'};
+  const d=CJ.calcDev(s,pedido);if(d.err)return d;
+  const m=CJ.mov('egreso',d.monto,motivo+' (venta N.º '+String(s.id).padStart(6,'0')+')','devolucion');if(m.err)return m;
+  c.movs[c.movs.length-1].venta=s.id;
+  d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
+  (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
+  ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
+  save();return{ok:true,monto:d.monto,items:d.items}};
+CJ.formDevolver=(ventaId)=>{if(!CJ.abierta())return toast('Abrí tu caja para devolver efectivo');if(!CJ.puedeDevolver())return;
+  const F=x=>new Date(x).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
+  if(!ventaId){const L=db.sales.filter(s=>!s.void&&s.pay!=='Cuenta corriente'&&!(s.fe&&s.fe.cae)).slice(-40).reverse();
+    return CJ.ov(`<h3>Devolver una venta</h3><p class="mu" style="margin-top:0">Elegí la venta. La devolución es siempre en efectivo y sale de tu caja.</p><div class="wrap"><table><tbody>${L.map(s=>`<tr><td>N.º ${String(s.id).padStart(6,'0')}<br><span class="mu">${F(s.date)}</span></td><td style="white-space:normal">${esc(s.items.map(i=>UT.cantTxt(i)+'× '+i.name).join(', '))}</td><td class="n"><b>${fmt(s.total)}</b></td><td><button class="btn sec" data-cjv="${s.id}">Elegir</button></td></tr>`).join('')||'<tr><td class="mu">No hay ventas para devolver.</td></tr>'}</tbody></table></div><div style="margin-top:10px"><button class="btn sec" data-cjx="1">Cancelar</button></div>`)}
+  const s=db.sales.find(x=>x.id===ventaId);if(!s)return;const ya=CJ.yaDevuelto(s);
+  CJ.ov(`<h3>Devolver · venta N.º ${String(s.id).padStart(6,'0')}</h3><p class="mu" style="margin-top:0">${F(s.date)} · ${esc(s.pay)} · ${fmt(s.total)}. Escribí cuánto devuelve el cliente de cada producto.</p>
+  ${s.items.map((i,k)=>{const kg=UT.esKg(i),resto=CJ.r2(CJ.stockDe(i)-(ya[k]||0));return `<div class="row"><span>${esc(i.name)}<br><span class="mu">Vendido ${UT.cantTxt(i)}${ya[k]?' · ya devuelto '+(kg?UT.kg3(ya[k]):ya[k]):''}</span></span><span style="display:flex;gap:6px;align-items:center"><input id="cj_dq${k}" data-cjq="${k}" inputmode="decimal" style="width:90px" ${resto<=0?'disabled':''} placeholder="${kg?'kg':'u.'}"> <span class="mu">${resto<=0?'devuelto':'hasta '+(kg?UT.kg3(resto):resto)}</span></span></div>`}).join('')}
+  <div class="form" style="margin-top:10px;${CJ.GRID}"><div style="grid-column:1/-1"><label>Motivo</label><input id="cj_dm" maxlength="100" placeholder="Ej.: vino fallado, se arrepintió"></div></div><div id="cj_dt" class="tot" style="margin:8px 0">${fmt(0)}</div>
+  <div style="display:flex;gap:8px"><button class="btn" id="cj_dok">Devolver en efectivo</button><button class="btn sec" data-cjx="1">Cancelar</button></div>`);
+  const pedido=()=>{const p={};s.items.forEach((i,k)=>{const v=$('#cj_dq'+k).value.trim();if(!v)return;const n=CJ.num(v);p[k]=isFinite(n)?(UT.esKg(i)?Math.round(n*1000):n):NaN});return p};
+  const pinta=()=>{const d=CJ.calcDev(s,pedido());$('#cj_dt').textContent=d.err?'':fmt(d.monto)};
+  $$('#cjov [data-cjq]').forEach(e=>e.oninput=pinta);
+  $('#cj_dok').onclick=()=>{const r=CJ.devolver(s.id,pedido(),$('#cj_dm').value);if(r.err)return toast(r.err);CJ.close();draw();toast('Devolución registrada: devolvé '+fmt(r.monto)+' en efectivo')}};
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-cjv]');if(b)CJ.formDevolver(+b.dataset.cjv)});

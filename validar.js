@@ -78,6 +78,14 @@ function ventas(o, a) {
 }
 
 // Un cierre solo cambia con una corrección: lo declarado puede cambiar, pero se agrega UNA entrada al historial (con motivo, antes y después) y el resto queda igual.
+// Observación del empleado sobre un cierre (v5.8.1): solo agrega UNA nota al final de la lista, con autor, fecha y texto; no cambia ningún importe ni nada más.
+function observacionCaja(viejo, nuevo) {
+  if (!viejo || !nuevo || !viejo.cierre || !nuevo.cierre) return false;
+  const vo = viejo.observaciones || [], no = nuevo.observaciones || [], u = no[no.length - 1];
+  if (no.length !== vo.length + 1 || !igual(no.slice(0, -1), vo) || !u || !String(u.txt || '').trim() || String(u.txt).length > 300 || !u.user || !u.date) return false;
+  const sin = c => Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'observaciones'));
+  return igual(sin(viejo), sin(nuevo));
+}
 const CORREGIBLE = ['contado', 'dif', 'retiro', 'queda', 'quedaDecl', 'notaCierre', 'correcciones'];
 function correccionCaja(viejo, nuevo) {
   if (!viejo || !nuevo || !viejo.cierre || !nuevo.cierre) return false;
@@ -92,7 +100,7 @@ function cambios(a, o) {
   if (!a) return null;
   // Un cierre de caja confirmado no se puede modificar ni borrar.
   const cj = new Map((o.cajas || []).map(c => [c.id, c]));
-  for (const c of a.cajas || []) if (c.cierre && !igual(c, cj.get(c.id)) && !correccionCaja(c, cj.get(c.id))) return 'Un cierre de caja confirmado no se puede modificar';
+  for (const c of a.cajas || []) if (c.cierre && !igual(c, cj.get(c.id)) && !correccionCaja(c, cj.get(c.id)) && !observacionCaja(c, cj.get(c.id))) return 'Un cierre de caja confirmado no se puede modificar';
   // Una venta registrada no se puede alterar: solo anularse (o quitarse para corregirla y registrarla de nuevo).
   const sv = new Map((o.sales || []).map(s => [s.id, s])), clave = s => ({ date: s.date, items: s.items, total: s.total, pay: s.pay, cid: s.cid, caja: s.caja });
   for (const s of a.sales || []) { const n = sv.get(s.id); if (n && !igual(clave(s), clave(n))) return 'Una venta registrada no se puede modificar: anulala y registrala de nuevo'; if (n && s.void && !n.void) return 'Una venta anulada no se puede reactivar'; }
@@ -114,3 +122,4 @@ module.exports = function validar(anterior, nuevo) {
 };
 module.exports.dia = dia;
 module.exports.correccionCaja = correccionCaja;
+module.exports.observacionCaja = observacionCaja;

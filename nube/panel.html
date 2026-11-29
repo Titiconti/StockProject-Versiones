@@ -576,7 +576,8 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       var ch = [];
       if (c.queda != null) ch.push(h('span', { class: 'chip' }, 'Retiro ' + plata(c.retiro) + ' · queda ' + plata(c.queda)));
       if (num(c.corregida) > 0) ch.push(h('span', { class: 'chip' }, 'Corregido (' + num(c.corregida) + ')'));
-      if (c.traspasoDif != null && Math.abs(num(c.traspasoDif)) >= 0.005) ch.push(h('span', { class: 'chip' }, 'Traspaso: diferencia ' + plata(c.traspasoDif)));
+      if (c.traspasoDif != null) { var td = num(c.traspasoDif), ab = num(c.ini), deb = c.traspasoDebia != null ? num(c.traspasoDebia) : ab - td; ch.push(eti(Math.abs(td) < 0.005 ? 'ok' : td < 0 ? 'mal' : 'avi', 'Debía quedar ' + plata(deb) + ' · abrió con ' + plata(ab) + ' · diferencia ' + plata(td) + (c.traspasoDe ? ' (turno de ' + txt(c.traspasoDe) + ')' : ''))); }
+      if (Array.isArray(c.obs)) c.obs.forEach(function (o) { if (o && txt(o.t)) ch.push(h('span', { class: 'chip' }, 'Observación de ' + txt(o.u) + ': ' + txt(o.t))); });
       var aq = c.arqueo && typeof c.arqueo === 'object' ? c.arqueo : {};
       Object.keys(aq).forEach(function (k) { var x = aq[k] || {}; if (Math.abs(num(x.dif)) >= 0.005) ch.push(h('span', { class: 'chip' }, 'Arqueo ' + (ARQ[k] || txt(k)) + ': dif. ' + plata(x.dif))); });
       return ch.length ? h('div', { class: 'chips' }, ch) : null;
@@ -591,7 +592,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
           h('div', null, h('div', { class: 'rot' }, 'Inicial'), h('b', null, plata(c.ini))),
           h('div', null, h('div', { class: 'rot' }, 'Vendido'), h('b', null, plata(c.vendido))),
           h('div', null, h('div', { class: 'rot' }, 'Esperado'), h('b', null, plata(c.esperado)))),
-        medios(c)));
+        medios(c), extras(c)));
     });
     cont.appendChild(g1);
     cont.appendChild(h('h2', { class: 'subt' }, 'Últimos cierres'));
