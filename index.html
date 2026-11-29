@@ -156,7 +156,7 @@ details.card>summary{font-weight:700;cursor:pointer;padding:2px 0;list-style:non
 
 <div data-sub="n" class="cfg-pane" role="region" aria-labelledby="cfg_t_n">
 <h2 id="cfg_t_n">Mi negocio</h2><p class="mu cfg-i">Cómo se llama tu comercio, a qué se dedica y con qué empresas y monedas trabajás.</p>
-<div class="card" id="cfg_datos" data-kw="nombre direccion telefono ticket comprobante comercio"><h3>Datos del comercio</h3><p class="mu cfg-e">Aparecen en el ticket que le das al cliente.</p><div class="form"><div class="f2"><label for="shn">Nombre del comercio</label><input id="shn" autocomplete="off"></div><div><label for="sht">Teléfono</label><input id="sht" autocomplete="off"></div><div class="f2"><label for="sha">Dirección</label><input id="sha" autocomplete="off"></div></div><div class="cfg-acc"><button class="btn" id="ss">Guardar</button></div></div>
+<div class="card" id="cfg_datos" data-kw="nombre direccion telefono ticket comprobante comercio"><h3>Datos del comercio</h3><p class="mu cfg-e">Aparecen en el ticket que le das al cliente.</p><div class="form"><div class="f2"><label for="shn">Nombre del comercio</label><input id="shn" autocomplete="off"></div><div><label for="sht">Teléfono</label><input id="sht" autocomplete="off"></div><div style="grid-column:1/-1"><label for="sha">Dirección</label><input id="sha" autocomplete="off"></div></div><div class="cfg-acc"><button class="btn" id="ss">Guardar</button></div></div>
 <div class="card" id="g_neg" data-kw="rubro encuesta tipo de comercio pais moneda horario"><h3>Tu rubro y cómo trabajás</h3><p class="mu cfg-e">El programa se adapta a lo que elijas: qué te pregunta al cargar un producto, qué avisos ves y qué cuadros tiene el Inicio.</p><p id="g_res" class="mu"></p><button class="btn" id="g_enc">Completar o repetir la encuesta</button></div>
 <div id="cfg_emp" data-kw="empresas sucursales monedas tipo de cambio cotizacion datos fiscales"><h3 class="cfg-gt">Empresas y monedas</h3><div id="g_m"></div></div>
 </div>
@@ -3238,10 +3238,11 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 .cfg-pane .form>div>p,.cfg-pane .form small{font-size:13px;color:var(--mu);margin:6px 0 0;line-height:1.45}
 .cfg-pane .btn{min-height:40px}.cfg-acc{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cfg-pane .f2{grid-column:span 2}
 .cfg-pane .cfg-gt{margin:26px 0 10px;font-size:18px}
+.cfg-pane label:has(>input[type=checkbox]),.cfg-pane label:has(>input[type=radio]){display:flex;align-items:center;gap:10px;font-weight:500;margin:0}
 @media(max-width:560px){.cfg-pane .f2{grid-column:auto}}
 /* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
 #k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
-#k th,#k td{white-space:normal;overflow-wrap:anywhere;padding:9px 7px;font-size:13px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap;overflow-wrap:normal}
+#k th,#k td{white-space:normal;overflow-wrap:normal;padding:9px 5px;font-size:12.5px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap}#k td:last-child{overflow-wrap:anywhere;min-width:150px}
 ::placeholder{color:var(--mu);opacity:1}
 .tag{color:color-mix(in srgb,var(--ok) 78%,var(--tx))}.tag.low{color:color-mix(in srgb,var(--warn) 78%,var(--tx))}.tag.out{color:color-mix(in srgb,var(--bad) 78%,var(--tx))}.p em{color:color-mix(in srgb,var(--ac) 85%,var(--tx))}
 #cf_av .opt,#g_tabs .opt,#g_ws .opt{border:0;padding:5px 2px;margin:0}

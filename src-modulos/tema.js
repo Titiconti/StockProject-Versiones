@@ -118,10 +118,11 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 .cfg-pane .form>div>p,.cfg-pane .form small{font-size:13px;color:var(--mu);margin:6px 0 0;line-height:1.45}
 .cfg-pane .btn{min-height:40px}.cfg-acc{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cfg-pane .f2{grid-column:span 2}
 .cfg-pane .cfg-gt{margin:26px 0 10px;font-size:18px}
+.cfg-pane label:has(>input[type=checkbox]),.cfg-pane label:has(>input[type=radio]){display:flex;align-items:center;gap:10px;font-weight:500;margin:0}
 @media(max-width:560px){.cfg-pane .f2{grid-column:auto}}
 /* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
 #k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
-#k th,#k td{white-space:normal;overflow-wrap:anywhere;padding:9px 7px;font-size:13px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap;overflow-wrap:normal}
+#k th,#k td{white-space:normal;overflow-wrap:normal;padding:9px 5px;font-size:12.5px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap}#k td:last-child{overflow-wrap:anywhere;min-width:150px}
 ::placeholder{color:var(--mu);opacity:1}
 .tag{color:color-mix(in srgb,var(--ok) 78%,var(--tx))}.tag.low{color:color-mix(in srgb,var(--warn) 78%,var(--tx))}.tag.out{color:color-mix(in srgb,var(--bad) 78%,var(--tx))}.p em{color:color-mix(in srgb,var(--ac) 85%,var(--tx))}
 #cf_av .opt,#g_tabs .opt,#g_ws .opt{border:0;padding:5px 2px;margin:0}
