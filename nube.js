@@ -1,7 +1,7 @@
 // Panel para el celular desde cualquier lugar: esta PC ENVÍA al servidor central una "foto" de solo lectura
 // (ventas, stock, cajas, saldos). El servidor nunca se conecta a esta PC ni puede modificar nada: no hay camino de vuelta.
 // Si no hay Internet o el servidor no responde, el programa sigue funcionando igual y se reintenta solo.
-// Nunca se envían contraseñas, claves, usuarios del sistema ni la configuración; de los clientes, solo nombre y saldo.
+// Nunca se envían contraseñas, claves, usuarios del sistema ni la configuración; de los clientes, solo nombre y saldo; de los horarios, solo el nombre de cada empleado y los turnos de esta semana y la siguiente.
 'use strict';
 const crypto = require('crypto');
 // Envío por diferencias: al guardar (1 s) con un mínimo de 3 s entre envíos; latido cada 10 min; foto entera al arrancar y cada 6 h para reparar.
@@ -10,7 +10,8 @@ const DIR_VIEJA = 'https://stock-project-versiones.vercel.app';   // dirección 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 const dia = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes'];
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios'];
+const horariosFoto = require('./horarios-remoto').proyeccion;
 // Clave de cada producto (igual que en el servidor): código|nombre, con #n si se repite.
 const claveStock = (p, vistos) => { const k = String(p.cod || '') + '|' + String(p.n || ''), v = vistos.get(k) || 0; vistos.set(k, v + 1); return v ? k + '#' + v : k; };
 // Foto troceada con el texto de cada pieza, para comparar sin recorrer todo de nuevo.
@@ -57,7 +58,7 @@ function proyeccion(db, ahora = Date.now()) {
   const vencimientos = []; prods.forEach(p => (p.lots || []).forEach(l => { if (l.exp && l.qty > 0 && l.exp <= en30) vencimientos.push({ n: p.name, lote: l.n, cant: cant(p, l.qty), vence: l.exp, estado: l.exp < hoy ? 'vencido' : 'porvencer' }); }));
   // Últimos movimientos de baldes de la heladería (db.baldes, opcional): quién, cuándo, qué gusto y si entró un balde o se ajustó lo que queda.
   const baldes = (heladeria && Array.isArray(db.baldes) ? db.baldes : []).slice(-20).map(b => ({ fecha: b.date || '', usuario: b.user || null, n: b.gusto || '', t: b.t === 'ingreso' ? 'ingreso' : 'ajuste', baldes: r2(b.baldes) }));
-  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes };
+  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes, horarios: horariosFoto(db.horarios, dia(ahora)) || {} };
 }
 // Mismas reglas que el servidor para una clave elegida por el usuario.
 function errorClave(k, nombre) {

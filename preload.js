@@ -14,12 +14,14 @@ contextBridge.exposeInMainWorld('sp', {
   choose: () => ipcRenderer.invoke('b:choose'),
   restore: () => ipcRenderer.invoke('b:restore'),
   print: (html, opts) => ipcRenderer.invoke('print', html, opts),
+  escpos: { impresoras: () => ipcRenderer.invoke('escpos:impresoras'), imprimir: p => ipcRenderer.invoke('escpos:imprimir', p) },
   pdf: (html, name) => ipcRenderer.invoke('pdf', html, name),
   exportBackup: () => ipcRenderer.invoke('b:export'),
   emp: { listar: () => ipcRenderer.invoke('emp:listar'), crear: n => ipcRenderer.invoke('emp:crear', n), renombrar: (i, n) => ipcRenderer.invoke('emp:renombrar', i, n), cambiar: i => ipcRenderer.invoke('emp:cambiar', i), consolidado: o => ipcRenderer.invoke('emp:consolidado', o) },
   fx: { actualizar: b => ipcRenderer.invoke('fx:actualizar', b) },
   upd: { estado: () => ipcRenderer.invoke('upd:estado'), buscar: () => ipcRenderer.invoke('upd:buscar'), instalar: () => ipcRenderer.invoke('upd:instalar'), auto: v => ipcRenderer.invoke('upd:auto', v), alCambiar: f => ipcRenderer.on('upd:estado', (e, s) => f(s)) },
   sys: { metricas: () => ipcRenderer.invoke('sys:metricas') },
+  horariosCel: { alCambiar: f => ipcRenderer.on('horarios:cambiados', (e, info) => { try { f(info); } catch (x) {} }) },   // solo recibe avisos
   cobrosCel: { alCambiar: f => ipcRenderer.on('cobros:cambiados', (e, info) => { try { f(info); } catch (x) {} }) },   // solo recibe avisos
   precios: { alCambiar: f => ipcRenderer.on('precios:cambiados', (e, info) => { try { f(info); } catch (x) {} }) },   // solo recibe avisos: no puede crear ni aprobar cambios
   conexiones: { estado: () => ipcRenderer.invoke('conexiones:estado'), verificar: s => ipcRenderer.invoke('conexiones:verificar', s), alCambiar: f => ipcRenderer.on('conexiones:cambio', (e, est) => { try { f(est); } catch (x) {} }) },   // solo recibe avisos

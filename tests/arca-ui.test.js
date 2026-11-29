@@ -32,7 +32,9 @@ const assert = require('assert'), { JSDOM, HTML, until, api } = require('./helpe
   assert(await until(() => ev('db.sales.find(s=>s.id===501).fe&&db.sales.find(s=>s.id===501).fe.cae')), 'guarda el CAE en la venta'); assert(!$('#fad'));
   assert(await until(() => /Factura C 0003-00000001/.test(A.txt('#hist'))) && $('#hist [data-v="501"]'), 'la venta facturada se puede anular');
   // ticket con CAE y QR
-  ev('printTicket(db.sales.find(s=>s.id===501))'); assert(await until(() => $('#pvb') && /CAE: 70000000000001/.test($('#pvb').textContent)), 'ticket con CAE'); assert(/PRUEBA - SIN VALIDEZ FISCAL/.test($('#pvb').textContent) && $('#pvb #qrfake'), 'con el QR y la marca de prueba');
+  // Homologación (modo prueba de ARCA): se imprime como un ticket común, sin CAE, QR ni menciones de prueba.
+  ev('printTicket(db.sales.find(s=>s.id===501))'); assert(await until(() => $('#pvb') && /COMPROBANTE DE PAGO/.test($('#pvb').textContent)), 'ticket de homologación'); assert(!/CAE|PRUEBA|HOMOLOG|SIN VALIDEZ/i.test($('#pvb').textContent) && !$('#pvb #qrfake'), 'sin CAE ni QR ni marca de prueba');
+  ev("db.sales.find(s=>s.id===501).fe.amb='produccion'"); ev('printTicket(db.sales.find(s=>s.id===501))'); assert(await until(() => $('#pvb') && /CAE: 70000000000001/.test($('#pvb').textContent)), 'ticket con CAE'); assert(!/PRUEBA/.test($('#pvb').textContent) && $('#pvb #qrfake'), 'con el QR');
   assert(/Vencimiento del CAE: 01\/12\/2026/.test($('#pvb').textContent) && /CUIT: 20111111112/.test($('#pvb').textContent));
 
   // ---- automático al cobrar y solo clientes marcados ----

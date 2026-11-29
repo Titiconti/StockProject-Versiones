@@ -316,7 +316,7 @@ function promoDisp(p){const d=(p.comp||[]).map(x=>{const c=db.prods.find(y=>y.id
 const vtoOn=()=>typeof PX==='undefined'||PX.on('vencimientos');
 function sell(p,n){if(p.tipo==='promo')return(p.comp||[]).map(x=>{const c=db.prods.find(y=>y.id===x.id);return c?{pid:c.id,q:x.q*n,lots:sell(c,x.q*n)}:null}).filter(Boolean);if(p.tipo==='tamano'){const e=envaseDe(p);return e?sell(e,n):[]}const used=[];p.lots.filter(l=>!l.exp||l.exp>=T()).sort((a,b)=>(a.exp||'9')>(b.exp||'9')?1:-1).forEach(l=>{const u=Math.min(l.qty,n);l.qty-=u;n-=u;if(u>0)used.push({n:l.n,exp:l.exp,qty:u})});p.lots=p.lots.filter(l=>l.qty>0);return used}
 function restore(p,used,qty){if(p.tipo==='promo'){(used||[]).forEach(u=>{const c=db.prods.find(y=>y.id===u.pid);if(c)restore(c,u.lots,u.q)});return}if(p.tipo==='tamano'){const e=envaseDe(p);if(e&&used&&used.length)restore(e,used,qty);return}(used||[{n:'Anulación',exp:'',qty}]).forEach(u=>{const l=p.lots.find(x=>x.n===u.n&&x.exp===u.exp);if(l)l.qty+=u.qty;else p.lots.push({id:db.lid++,n:u.n,qty:u.qty,exp:u.exp})})}
-let prodMas=0;const prodList=q=>{const a=db.prods.filter(p=>(p.name+(p.code||'')+(p.cat||'')).toLowerCase().includes(q)&&!(p.balde>0&&!(p.price>0))&&!(!(p.price>0)&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id)));   // un gusto sin precio por kg no se vende suelto: sale por los tamaños
+let prodMas=0;const prodList=q=>{const a=db.prods.filter(p=>(p.name+(p.code||'')+(p.cat||'')).toLowerCase().includes(q)&&!(typeof HL!=='undefined'&&HL.fuera(p))&&!(p.balde>0&&!(p.price>0))&&!(!(p.price>0)&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id)));   // un gusto sin precio por kg no se vende suelto: sale por los tamaños
 prodMas=a.length>60?a.length:0;return a.slice(0,60)};
 function drawProds(){drawProds0();if(prodMas)$('#prods').insertAdjacentHTML('beforeend','<p class="mu" style="grid-column:1/-1">Se muestran 60 de '+prodMas+' productos. Escribí en el buscador para encontrar el que necesitás.</p>')}
 function drawProds0(){const q=$('#q').value.toLowerCase();
@@ -374,7 +374,7 @@ $('#cart').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=
 const p=db.prods.find(x=>x.id==id);if(b.dataset.a==='e')return PX.elegir(p,true);if(b.dataset.a==='+')add(id);else{if(esPeso(p)||esSerie(p)||--cart[id]<=0){delete cart[id];delete cartSer[id];delete cartImp[id]}drawCart()}};
 $('#vaciar').onclick=()=>{cart={};cartSer={};cartImp={};$('#rec').value='';drawCart()};
 $('#cobrar').onclick=()=>{const pay=$('#pay').value;if(typeof CJ!=='undefined'&&!CJ.puedeVender()){CJ.formAbrir('Para cobrar tiene que haber una caja abierta.');return toast('Abrí la caja antes de cobrar')}if(pay==='Cuenta corriente'&&!cl$(clId))return toast('Elegí un cliente para vender en cuenta corriente');
-if(pay==='Efectivo'&&cartTotal()>0){const r=parseFloat($('#rec').value),t=cartTotal(),m=!(r>0)?'Ingresá cuánto te entregaron (Recibido) para cobrar en efectivo.':r<t-0.005?'El recibido no alcanza: faltan '+fmt(t-r)+'.':'';if(m){const e=$('#recerr');e.textContent=m;e.classList.remove('hide');$('#rec').focus();return}}   // efectivo: recibido obligatorio y >= total
+if(pay==='Efectivo'&&cartTotal()>0){const r=parseFloat($('#rec').value),t=cartTotal(),m=r>0&&r<t-0.005?'El recibido es menor que el total: faltan '+fmt(t-r)+'.':'';if(m){const e=$('#recerr');e.textContent=m;e.classList.remove('hide');$('#rec').focus();return}}   // efectivo: el recibido es opcional (vacío = se cobra igual, sin vuelto); si se escribe, tiene que alcanzar
 {const e=typeof HL!=='undefined'?HL.antes():'';if(e)return toast(e)}   // heladería: los tamaños necesitan precio
 for(const id of Object.keys(cart)){const p=db.prods.find(x=>x.id==id);if(sinPrecio(p))return toast(AVISO_SIN_PRECIO(p.name));if(p&&p.minimo&&!esPeso(p)&&cart[id]<p.minimo)return toast(p.name+': la compra mínima es de '+p.minimo+' unidades');if(p&&esSerie(p)&&!PX.serieOk(p,cartSer[id],cart[id]))return toast(p.name+': revisá los números de serie elegidos')}
 for(const id of Object.keys(cart)){const p=db.prods.find(x=>x.id==id);if(!p||!(cart[id]>0)||cart[id]>avail(p)){const n=p?p.name:'un producto';cleanCart();drawCart();drawProds();return toast('Cambió el stock vendible de '+n+' (sin stock o lote vencido): revisá la venta antes de cobrar')}}   // nunca se registra una venta con un descuento de stock incompleto
@@ -391,13 +391,14 @@ let lastS=null;
 function printTicket(s){if(!s)return;lastS=s;if(typeof FA!=='undefined'&&FA.necesitaQr(s)){FA.cargarQr(s).then(()=>showPrev());return}showPrev()}
 function showPrev(){const s=lastS,sh=db.shop,d=new Date(s.date);
 const h=TK.html(s,sh,d);
-const a4=db.shop.w==='a4',hh=(a4?buildA4(s,sh,d):h)+(typeof FA!=='undefined'?FA.bloque(s)+FA.transpBloque(s):'');lastH=hh;const pb=$('#pvb');pb.className=a4?'pa4':'';pb.style.width=a4?'':((db.shop.w||72)+8)+'mm';$('#pvcard').style.maxWidth=a4?'720px':'440px';$('#pva').textContent=a4css;$('#pvw').value=String(db.shop.w||72);pb.innerHTML=hh;$('#pv').classList.remove('hide')}
+const a4=db.shop.w==='a4',hh=a4?buildA4(s,sh,d)+(typeof FA!=='undefined'?FA.bloque(s)+FA.transpBloque(s):''):h;lastH=hh;const pb=$('#pvb');pb.className=a4?'pa4':'';pb.style.width=a4?'':((db.shop.w||72)+8)+'mm';$('#pvcard').style.maxWidth=a4?'720px':'440px';$('#pva').textContent=a4css;$('#pvw').value=String(db.shop.w||72);pb.innerHTML=hh;$('#pv').classList.remove('hide')}
 const a4css=`.a4{font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#000}.a4 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:16px}.a4 h1{margin:0 0 4px;font-size:22px}.a4 .big{font-size:18px;font-weight:700;text-align:right}.a4 table{width:100%;border-collapse:collapse}.a4 th{background:#eee;color:#000;text-align:left;padding:7px 8px;border-bottom:1px solid #000;font-size:12px}.a4 td{padding:7px 8px;border-bottom:1px solid #ccc;white-space:normal}.a4 .n{text-align:right}.a4 .gt{display:flex;justify-content:flex-end;gap:24px;font-size:20px;font-weight:700;margin-top:14px}.a4 .foot{margin-top:40px;text-align:center;font-size:12px;color:#444}`;
-function buildA4(s,sh,d){return `<div class='a4'><div class='top'><div>${TK.logoHtml()}<h1>${esc(sh.n||'StockProject')}</h1>${sh.a?esc(sh.a)+'<br>':''}${sh.t?'Tel: '+esc(sh.t):''}</div><div class='big'>Comprobante de venta<br>N.º ${String(s.id).padStart(6,'0')}<br><span style='font-weight:400;font-size:13px'>${d.toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span></div></div>${s.cname?`<div style='margin:0 0 8px'><b>Cliente:</b> ${esc(s.cname)}${s.disc?' · Descuento '+s.disc+' %':''}</div>`:''}<table><thead><tr><th>Cant.</th><th>Descripción</th><th class='n'>Precio unitario</th><th class='n'>Subtotal</th></tr></thead><tbody>${s.items.map(i=>`<tr><td>${UT.cantTxt(i)}</td><td>${esc(i.name)}${i.series?'<br><small>N.º de serie: '+esc(i.series.join(', '))+(i.garantiaHasta?' · garantía hasta '+fD(i.garantiaHasta):'')+'</small>':''}</td><td class='n'>${fmt(i.price)}</td><td class='n'>${fmt(i.tot!=null?i.tot:i.qty*i.price)}</td></tr>`).join('')}</tbody></table><div class='gt'><span>TOTAL</span><span>${fmt(s.total)}</span></div><div style='margin-top:6px'>Medio de pago: ${esc(s.pay)}</div><div class='foot'>¡Gracias por su compra!<br>Comprobante no válido como factura</div></div>`}
-function doPrint(h){const a4=db.shop.w==='a4';if(window.sp&&sp.print){const css=a4?a4css+'body{margin:0;padding:15mm}@page{margin:0}':'body{margin:0;width:'+(db.shop.w||72)+'mm;color:#000;font:12px/1.35 monospace}.r{display:flex;justify-content:space-between;gap:8px}hr{border:0;border-top:1px dashed #000;margin:6px 0}@page{margin:4mm}';
+function buildA4(s,sh,d){return `<div class='a4'><div class='top'><div>${TK.logoHtml()}<h1>${esc(sh.n||'StockProject')}</h1>${sh.a?esc(sh.a)+'<br>':''}${sh.t?'Tel: '+esc(sh.t):''}</div><div class='big'>Comprobante de venta<br>N.º ${String(s.id).padStart(6,'0')}<br><span style='font-weight:400;font-size:13px'>${d.toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span></div></div>${s.cname?`<div style='margin:0 0 8px'><b>Cliente:</b> ${esc(s.cname)}${s.disc?' · Descuento '+s.disc+' %':''}</div>`:''}<table><thead><tr><th>Cant.</th><th>Descripción</th><th class='n'>Precio unitario</th><th class='n'>Subtotal</th></tr></thead><tbody>${s.items.map(i=>`<tr><td>${UT.cantTxt(i)}</td><td>${esc(i.name)}${i.series?'<br><small>N.º de serie: '+esc(i.series.join(', '))+(i.garantiaHasta?' · garantía hasta '+fD(i.garantiaHasta):'')+'</small>':''}</td><td class='n'>${fmt(i.price)}</td><td class='n'>${fmt(i.tot!=null?i.tot:i.qty*i.price)}</td></tr>`).join('')}</tbody></table><div class='gt'><span>TOTAL</span><span>${fmt(s.total)}</span></div><div style='margin-top:6px'>Medio de pago: ${esc(s.pay)}</div><div class='foot'>¡Gracias por su compra!<br>Comprobante no válido como factura</div><div class='foot' style='margin-top:8px;font-size:11px'>${TK.FIRMA}</div></div>`}
+function doPrint(h){if(TK.usaEscpos(h)){TK.imprimir(lastS,()=>doPrintDriver(h));return}doPrintDriver(h)}
+function doPrintDriver(h){const a4=db.shop.w==='a4';if(window.sp&&sp.print){const css=a4?a4css+'body{margin:0;padding:15mm}@page{margin:0}':'body{margin:0;width:'+(db.shop.w||72)+'mm;color:#000;font:12px/1.35 monospace}.r{display:flex;justify-content:space-between;gap:8px}hr{border:0;border-top:1px dashed #000;margin:6px 0}@page{margin:4mm}';
 sp.print('<!DOCTYPE html><html><head><meta charset=utf-8><style>'+css+'</style></head><body>'+h+'</body></html>',{a4}).then(r=>{if(r&&!r.ok&&r.err&&!/cancel/i.test(r.err))toast('No se pudo imprimir: '+r.err)}).catch(()=>toast('No se pudo imprimir'));return}
 $('#pgs').textContent=a4?'@page{size:A4;margin:15mm}':'';$('#tk').style.width=a4?'180mm':(db.shop.w||72)+'mm';$('#tk').innerHTML=h;setTimeout(()=>{try{window.print()}catch(e){toast('No se pudo abrir la impresión')}},60)}
-let invMas=0;const invList=()=>{const q=norm($('#iq').value||''),a=db.prods.filter(p=>p.tipo!=='tamano'&&p.tipo!=='promo'&&(!q||norm(p.name+' '+(p.code||'')+' '+(p.cat||'')).includes(q)));invMas=a.length>100?a.length:0;return a.slice(0,100)};
+let invMas=0;const invList=()=>{const q=norm($('#iq').value||''),a=db.prods.filter(p=>p.tipo!=='tamano'&&p.tipo!=='promo'&&!(typeof HL!=='undefined'&&HL.fuera(p))&&(!q||norm(p.name+' '+(p.code||'')+' '+(p.cat||'')).includes(q)));invMas=a.length>100?a.length:0;return a.slice(0,100)};
 function drawInv(){drawInv0();if(invMas)$('#inv').insertAdjacentHTML('beforeend','<tr><td colspan="9" class="mu">Se muestran 100 de '+invMas+' productos. Usá el buscador para ver el resto.</td></tr>')}
 function drawInv0(){$('#inv').innerHTML=invList().map(p=>{const t=tot(p),ex=p.lots.map(l=>l.exp).filter(Boolean).sort()[0];
 let c=['','OK'];if(t<=0)c=['out','Sin stock'];else if(p.lots.some(l=>st(l)[1]==='Vencido'))c=['out','Lote vencido'];else if(avail(p)<=p.min)c=['low','Stock bajo'];else if(ex&&ex<=plus(30))c=['low','Por vencer'];
@@ -411,7 +412,7 @@ $('#fx').onclick=clr;
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function addLot(p,n,q,x){const l=p.lots.find(z=>z.n===n&&z.exp===x);if(l)l.qty+=q;else p.lots.push({id:db.lid++,n,qty:q,exp:x})}
 function pick(p,inv){editId=p.id;back=!!inv;if(typeof PX!=='undefined')PX.llenarForm(p);fn.value=p.name;fc.value=p.code||'';fp.value=p.price;fk.value=VC?p.cost||'':'';fm.value=esPeso(p)&&p.min?PX.coma(p.min/1000,3):p.min;if(esPeso(p)&&p.min>0&&p.min<50)toast('¿El mínimo era en kg? Revisalo: hoy está en '+p.min+' g');fs.value='';fl.value='';fv.value='';ft.textContent='Agregar stock a: '+p.name+' (stock actual: '+fq(p,tot(p))+')';sg.classList.add('hide');fs.focus()}
-function sugg(){if(editId)return sg.classList.add('hide');const q=norm(fn.value.trim());const m=q?db.prods.filter(p=>norm(p.name).includes(q)||norm(p.code||'').includes(q)).slice(0,6):[];
+function sugg(){if(editId)return sg.classList.add('hide');const q=norm(fn.value.trim());const m=q?db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,6):[];
 sg.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Stock ${fq(p,tot(p))} · ${fmt(p.price)} · clic para sumar stock</span></div>`).join('');sg.classList.toggle('hide',!m.length)}
 fn.oninput=sugg;fn.onfocus=sugg;fn.onblur=()=>setTimeout(()=>sg.classList.add('hide'),150);
 fn.onkeydown=e=>{if(e.key==='Enter'&&!sg.classList.contains('hide')){e.preventDefault();pick(db.prods.find(p=>p.id==sg.firstChild.dataset.s))}};
@@ -608,7 +609,7 @@ function sellBaja(p,n){if(!bajaVto())return sell(p,n);const used=[];p.lots.slice
 const bajaQuien=()=>AU.habilitado&&AU.usuario?(AU.usuario.nombre||AU.usuario.user):'Sin usuario';
 let eDraft=[],epId=null,eBusy=false;
 const epProd=()=>db.prods.find(x=>x.id===epId)||db.prods.find(x=>norm($('#ep').value.trim())&&norm(x.name)===norm($('#ep').value.trim()));
-function eSugg(){const q=norm($('#ep').value.trim()),g=$('#esg'),m=q?db.prods.filter(p=>norm(p.name).includes(q)||norm(p.code||'').includes(q)).slice(0,8):[];
+function eSugg(){const q=norm($('#ep').value.trim()),g=$('#esg'),m=q?db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
 g.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Disponible ${fq(p,bajaDisp(p))}${tot(p)>avail(p)?' · vencido '+fq(p,tot(p)-avail(p)):''}</span></div>`).join('');g.classList.toggle('hide',!m.length)}
 function ePick(p){epId=p.id;$('#ep').value=p.name;$('#esg').classList.add('hide');$('#eq').focus()}
 $('#ep').oninput=()=>{epId=null;eSugg()};$('#ep').onfocus=eSugg;$('#ep').onblur=()=>setTimeout(()=>$('#esg').classList.add('hide'),150);
@@ -1516,7 +1517,7 @@ $('#fg').closest('.form').insertAdjacentHTML('afterend',`<details class="dt" id=
 PX.vis=()=>{$$('#pxo [data-cap]').forEach(x=>{const c=x.dataset.cap;x.classList.toggle('hide',c==='control'?!(PX.on('series')||PX.on('variantes')):!PX.on(c));if(x.tagName==='OPTION'){x.hidden=!PX.on(c);x.disabled=!PX.on(c)}});
   {const rb=PX.rubro();if(rb){fn.placeholder='Ej.: '+rb.ej;$('#px_cat').placeholder=rb.cats[0]?'Ej.: '+rb.cats[0]:'Opcional'}
   }
-  $('#px_cats').innerHTML=[...new Set([...db.prods.map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  $('#px_cats').innerHTML=[...new Set([...db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
   const u=$('#px_u').value,c=$('#px_ctl').value,lq=fs.previousElementSibling,ll=fl.previousElementSibling;
   if(lq)lq.textContent=c==='variantes'?'Cantidad (se carga en cada variante)':u==='kg'?($('#px_bal').value>0?'Cantidad a ingresar (baldes)':'Cantidad a ingresar (kg)'):'Cantidad a ingresar';if(ll)ll.textContent=c==='serie'?'N.º de serie (uno por unidad, separados por coma)':'N.º de lote (opcional)';
   fs.disabled=c==='variantes';fp.disabled=!!editId&&typeof HL!=='undefined'&&!HL.puedePrecios();{const g=u==='kg'&&$('#px_bal').value>0;$('#px_u').querySelector('option[value=kg]').textContent=g?'Balde (se cuenta en baldes)':'Peso (precio por kg)';fp.previousElementSibling.textContent=g?'Precio ('+MON+')':u==='kg'?'Precio por kg ('+MON+')':'Precio de venta ('+MON+')'}
@@ -1616,7 +1617,7 @@ RB.PERFILES={
   petshop:{n:'Pet shop',d:'Alimento suelto o en bolsa, accesorios e higiene para mascotas.',tipo:'minorista',caps:{peso:true,vencimientos:true},pregs:['pe_peso','pe_vto','stock'],cats:['Alimento para perros','Alimento para gatos','Accesorios','Higiene','Farmacia veterinaria'],ej:'Alimento adulto 15 kg'},
   dietetica:{n:'Dietética',d:'Frutos secos, harinas, semillas y suplementos, muchos por peso.',tipo:'minorista',caps:{peso:true,unidadPorDefecto:'kg',vencimientos:true},pregs:['d_unidad','d_vto','d_merma','stock'],cats:['Frutos secos','Harinas','Semillas','Legumbres','Suplementos','Sin TACC'],motivos:['Merma por fraccionado'],ej:'Almendras'},
   perfumeria:{n:'Perfumería',d:'Fragancias, maquillaje y cuidado personal.',tipo:'minorista',caps:{vencimientos:true},pregs:['pf_vto','pf_var','stock'],cats:['Fragancias','Maquillaje','Cuidado de la piel','Cabello','Higiene'],ej:'Esmalte de uñas'},
-  heladeria:{n:'Heladería',d:'Gustos por balde, tamaños de precio fijo (cucurucho, ¼, ½, 1 kg) envases con stock y conteo de baldes en Inventario.',tipo:'minorista',caps:{peso:true,heladeria:true},pregs:['stock'],cats:['Helado','Tamaños','Envases','Paletas y otros','Insumos'],motivos:['Derretido'],ej:'Dulce de leche'},
+  heladeria:{n:'Heladería',d:'Gustos por balde, tamaños de precio fijo (cucurucho, ¼, ½, 1 kg) envases con stock y conteo de baldes en Inventario.',tipo:'minorista',caps:{peso:true,heladeria:true},pregs:['stock'],cats:['Helado','Envases','Paletas y otros','Insumos'],motivos:['Derretido'],ej:'Dulce de leche'},
   otro:{n:'Otro comercio',d:'Elegí vos qué funciones querés tener disponibles.',tipo:'otro',caps:{},pregs:['o_peso','o_vto','stock'],cats:[],ej:'Producto'}
 };
 // Rubro equivalente para negocios que contestaron la encuesta anterior (por tipo de comercio).
@@ -2075,7 +2076,7 @@ $('#me_t').onclick=e=>{const b=e.target.closest('[data-me]');if(b)ME.verTab(b.da
 ME.prov=()=>[...new Set([...db.orders.map(o=>o.supplier),...(db.recepciones||[]).map(r=>r.prov),...db.fin.pagar.map(g=>g.prov)].filter(Boolean))].sort();
 ME.sumar=p=>{if(!p)return;{const a=document.activeElement;if(a&&a.closest&&a.closest('#me_l'))a.blur()}if(esPadre(p))return toast('Elegí la variante (talle, color…) desde Inventario');let it=ME.items.find(x=>x.id===p.id);
   if(it)it.q+=esPeso(p)?1000:1;else ME.items.push(it={id:p.id,q:esPeso(p)?1000:1,c:p.cost||0,exp:'',ser:''});ME.draw();const f=$(`#me_l [data-q="${p.id}"]`);if(f){f.focus();f.select()}};
-ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
+ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
   g.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Stock ${fq(p,tot(p))}</span></div>`).join('');g.classList.toggle('hide',!m.length)};
 $('#me_q').oninput=ME.sugg;$('#me_q').onblur=()=>setTimeout(()=>$('#me_sg').classList.add('hide'),150);
 $('#me_q').onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const v=$('#me_q').value.trim().toLowerCase(),p=db.prods.find(x=>String(x.code||'').toLowerCase()===v)||(()=>{const f=$('#me_sg').firstChild;return f&&!$('#me_sg').classList.contains('hide')?db.prods.find(x=>x.id==f.dataset.s):null})();
@@ -2142,12 +2143,23 @@ HL.cfg=()=>db.cfg.hel||{};
 HL.esGusto=p=>!!p&&p.unidad==='kg'&&p.balde>0;
 HL.gustos=()=>db.prods.filter(HL.esGusto);
 HL.tamanos=()=>db.prods.filter(p=>p.tipo==='tamano');
+// Lo propio de la heladería (tamaños de precio fijo, gustos por balde y los envases vinculados a un tamaño) solo se ve en los rubros que la usan.
+// En otro rubro (por ejemplo, quedó de una prueba anterior) se oculta mientras esté vacío; con precio, stock o ventas se deja visible para no perder nada.
+HL.envaseDeTamano=p=>p.cat==='Envases'&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id);
+HL.propio=p=>!!p&&(p.tipo==='tamano'||HL.esGusto(p)||HL.envaseDeTamano(p));
+HL._vend=null;HL.vendido=id=>{if(!HL._vend||HL._vend.db!==db||HL._vend.n!==db.sales.length){const s=new Set();db.sales.forEach(v=>(v.items||[]).forEach(i=>s.add(i.id)));HL._vend={db,n:db.sales.length,s}}return HL._vend.s.has(id)};
+HL.usado=p=>p.price>0||tot(p)>0||HL.vendido(p.id);
+HL.fuera=p=>!HL.on()&&HL.propio(p)&&!HL.usado(p);
+HL.visibles=()=>db.prods.filter(p=>!HL.fuera(p));
 // Solo administrador y gerente cambian precios (lo vuelve a controlar el proceso principal en usuarios.js).
 HL.puedePrecios=()=>!AU.habilitado||!HL.on()||(['admin','gerente'].includes((AU.usuario||{}).rol)&&can('productos','editar'));
 HL.puedeStock=()=>can('productos','editar');
 HL.baldes=p=>tot(p)/1000;
 // Datos de la v5.7.0 (`balde` = kg por balde y stock en gramos) pasan una sola vez a baldes sin perder la cantidad. Idempotente: con `balde:1` no hace nada.
-HL.migrar=()=>{(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
+// Ya no existe la categoría "Tamaños": los tamaños (cucurucho, 1/4, 1/2, 1 kg) pasan a la categoría de los helados, con su precio, envase y ventas intactos. Idempotente.
+HL.catHelados=()=>{const g=(db.prods||[]).find(p=>HL.esGusto(p)&&p.cat);return g?g.cat:'Helado'};
+HL.migrarCat=()=>{(db.prods||[]).forEach(p=>{if(p.tipo==='tamano'&&p.cat==='Tamaños')p.cat=HL.catHelados()})};
+HL.migrar=()=>{HL.migrarCat();(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
 // Se muestra redondeado al medio balde (0,5 · 1 · 1,5); los gramos reales siguen guardados.
 HL.fmtB=b=>{const r=Math.round(b*4)/4;return r===0&&b>0?'menos de 0,25':PX.coma(r,2)};
 HL.pedir=p=>HL.baldes(p)<(HL.cfg().pedir||1);
@@ -2170,7 +2182,7 @@ HL.ajustar=(id,baldes)=>{const p=db.prods.find(x=>x.id===id),b=PX.num(baldes);if
 // ---------- Tamaños de precio fijo ----------
 HL.nuevoTamano=(nombre,precio)=>{nombre=String(nombre||'').trim().slice(0,60);precio=precio===''||precio==null?0:PX.num(precio);
   if(!nombre)return{err:'Escribí el nombre del tamaño'};if(db.prods.some(p=>norm(p.name)===norm(nombre)))return{err:'Ese nombre ya existe'};if(!(precio>=0))return{err:'Precio inválido'};
-  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:'Tamaños',lots:[]};db.prods.push(p);save();return{ok:true,p}};
+  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:HL.catHelados(),lots:[]};db.prods.push(p);save();return{ok:true,p}};
 // Nombres de ejemplo (sin precio: lo carga el gerente). No pisa los que ya existen.
 // Cada tamaño se vincula a un envase (producto común en unidades, stock 0): al vender 1 tamaño se descuenta 1 envase (envaseDe, sell y restore del núcleo).
 HL.EJ=[['Cucurucho','Cucurucho (envase)'],['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg']];
@@ -2371,12 +2383,21 @@ HR.mas=(f,n)=>HR.fd(HR.dn(f)+n);
 HR.lunes=f=>{const n=HR.dn(f);return HR.fd(n-(new Date(n*864e5).getUTCDay()+6)%7)};
 HR.corto=f=>+f.slice(8)+'/'+ +f.slice(5,7);
 HR.dia=f=>HR.NOM[(HR.dn(f)+3)%7]+' '+HR.corto(f);
-HR.min=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(s==null?'':s).trim());return m&&+m[1]<24&&+m[2]<60?+m[1]*60+ +m[2]:NaN};
-HR.hh=s=>{const m=HR.min(s);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+// Hora escrita rápido -> 'HH:MM' o null: "9", "21", "930", "0930", "2130", "9.30", "9,30", "9:30". "2575" o "25" son inválidas.
+HR.hora=s=>{s=String(s==null?'':s).trim().replace(/[.,]/g,':');let h,m;let x;
+  if(x=/^(\d{1,2}):(\d{2})$/.exec(s)){h=+x[1];m=+x[2]}else if(/^\d{1,2}$/.test(s)){h=+s;m=0}else if(/^\d{3,4}$/.test(s)){h=+s.slice(0,-2);m=+s.slice(-2)}else return null;
+  return h<24&&m<60?String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'):null};
+HR.min=s=>{const h=HR.hora(s);return h?+h.slice(0,2)*60+ +h.slice(3):NaN};
+HR.hh=s=>HR.hora(s);
 // Intervalo (minutos desde la medianoche) de un turno; si sale antes o a la misma hora que entra, cruza la medianoche.
 HR.iv=t=>{const s=HR.min(t[0]);let e=HR.min(t[1]);if(e<=s)e+=1440;return[s,e]};
 HR.cruza=t=>HR.min(t[1])<=HR.min(t[0]);
-HR.celTxt=c=>!c?'':c.f?'Franco':(c.t||[]).map(t=>t[0]+'–'+t[1]+(HR.cruza(t)?' (+1)':'')).join(' · ');
+// "+1" ya no se muestra: la salida igual o anterior a la entrada es un turno que termina al día siguiente (22:00–06:00).
+HR.celTxt=c=>!c?'':c.f?'Franco':(c.t||[]).map(t=>t[0]+'–'+t[1]+(HR.cruza(t)?' (termina al día siguiente)':'')).join(' · ');
+// ¿Parece un error de tipeo (9 a 5 en vez de 9 a 17)? Devuelve la salida sugerida ('17:00') o ''.
+HR.dudoso=t=>{const a=HR.min(t[0]),b=HR.min(t[1]);return a>=300&&a<840&&b>0&&b<a&&b<720?HR.hora(String(Math.floor((b+720)/60))+':'+String((b+720)%60).padStart(2,'0')):''};
+// Quién se ve: quien edita ve a todos; un empleado, solo su propia fila (y nada si no está vinculado).
+HR.lista=()=>{const H=HR.d(),yo=HR.yo();return HR.ed()?H.emp:yo?[yo]:[]};
 HR.nom=e=>(HR.d().emp.find(x=>x.id===e)||{}).nombre||'?';
 HR.log=txt=>{const H=HR.d();H.hist.push({id:H.nid++,t:new Date().toISOString(),quien:quien(),txt,canal:'programa'});if(H.hist.length>2000)H.hist.splice(0,H.hist.length-2000)};
 // ---------- Grilla: cargar y copiar ----------
@@ -2397,20 +2418,21 @@ HR.copiar=(lunes,force)=>{if(!HR.ed())return{err:'Tu usuario no puede modificar 
 // ---------- Empleados ----------
 HR.agregar=(nombre,uid,user)=>{if(!HR.ed())return{err:'Tu usuario no puede modificar los horarios'};const H=HR.d();nombre=String(nombre||'').trim().slice(0,60);if(!nombre)return{err:'Escribí el nombre'};
   if(H.emp.some(e=>norm(e.nombre)===norm(nombre)||(uid!=null&&e.uid===uid)))return{err:'Ya está en la grilla'};H.emp.push({id:H.nid++,uid:uid==null?null:uid,user:user||'',nombre});HR.log('Empleado agregado: '+nombre);save();return{ok:true}};
-HR.quitar=id=>{if(!HR.ed())return{err:'Tu usuario no puede modificar los horarios'};const H=HR.d(),e=H.emp.find(x=>x.id===id);if(!e)return{err:'No existe'};H.emp=H.emp.filter(x=>x.id!==id);delete H.plan[id];HR.log('Empleado quitado: '+e.nombre);save();return{ok:true}};
+HR.quitar=id=>{if(!HR.ed())return{err:'Tu usuario no puede modificar los horarios'};const H=HR.d(),e=H.emp.find(x=>x.id===id);if(!e)return{err:'No existe'};H.emp=H.emp.filter(x=>x.id!==id);const hoy=HR.lunes(ld(new Date()));Object.keys(H.plan[id]||{}).forEach(f=>{if(f>=hoy)delete H.plan[id][f]});if(!Object.keys(H.plan[id]||{}).length)delete H.plan[id];   // semanas actuales y futuras; el historial y el usuario del programa quedan
+  HR.log('Empleado quitado de Horarios: '+e.nombre);save();return{ok:true}};
 HR.traer=async()=>{const r=await call('listar');if(!Array.isArray(r)||!r.length)return{err:'No se pudo leer la lista de usuarios (hace falta ver Usuarios)'};let n=0;r.filter(u=>u.activo).forEach(u=>{if(HR.agregar(u.nombre||u.user,u.id,u.user).ok)n++});return{ok:true,n}};
 // ---------- Compartir por WhatsApp (sin API: enlace wa.me y una imagen) ----------
 HR.texto=(lunes,e)=>{const H=HR.d(),L=[`*Horarios del ${HR.corto(lunes)} al ${HR.corto(HR.mas(lunes,6))}*`];
-  H.emp.filter(x=>!e||x.id===e).forEach(x=>{L.push('','*'+x.nombre+'*');for(let i=0;i<7;i++){const f=HR.mas(lunes,i),c=(H.plan[x.id]||{})[f];L.push(HR.dia(f)+': '+(HR.celTxt(c)||'—')+(c&&c.nota?' ('+c.nota+')':''))}});return L.join('\n')};
+  HR.lista().filter(x=>!e||x.id===e).forEach(x=>{L.push('','*'+x.nombre+'*');for(let i=0;i<7;i++){const f=HR.mas(lunes,i),c=(H.plan[x.id]||{})[f];L.push(HR.dia(f)+': '+(HR.celTxt(c)||'—')+(c&&c.nota?' ('+c.nota+')':''))}});return L.join('\n')};
 HR.wa=(lunes,e)=>can('horarios','ver')?'https://wa.me/?text='+encodeURIComponent(HR.texto(lunes,e)):'';
 // Imagen de la grilla (legible en el celular): una fila por empleado, una columna por día.
-HR.png=(lunes,e)=>{if(!can('horarios','ver'))return null;const H=HR.d(),E=H.emp.filter(x=>!e||x.id===e),W=190,N=170,Hh=96,cv=document.createElement('canvas');cv.width=N+W*7;cv.height=120+(E.length+1)*Hh;
+HR.png=(lunes,e)=>{if(!can('horarios','ver'))return null;const H=HR.d(),E=HR.lista().filter(x=>!e||x.id===e),W=190,N=170,Hh=96,cv=document.createElement('canvas');cv.width=N+W*7;cv.height=120+(E.length+1)*Hh;
   const g=cv.getContext('2d');if(!g)return null;g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.fillStyle='#111';g.font='bold 34px sans-serif';g.textBaseline='middle';
   g.fillText('Horarios '+HR.corto(lunes)+' al '+HR.corto(HR.mas(lunes,6)),20,40);g.font='bold 24px sans-serif';
   for(let i=0;i<7;i++){g.fillStyle='#e8edf7';g.fillRect(N+i*W,80,W-4,Hh-6);g.fillStyle='#111';g.fillText(HR.dia(HR.mas(lunes,i)),N+i*W+12,80+Hh/2-3)}
   E.forEach((x,r)=>{const y=80+(r+1)*Hh;g.fillStyle='#111';g.font='bold 26px sans-serif';g.fillText(x.nombre.slice(0,12),10,y+Hh/2-3);
     for(let i=0;i<7;i++){const c=(H.plan[x.id]||{})[HR.mas(lunes,i)];g.fillStyle=c&&c.f?'#fde8c8':c&&c.t?'#e3f5e8':'#f3f4f6';g.fillRect(N+i*W,y,W-4,Hh-6);g.fillStyle='#111';g.font='22px sans-serif';
-      const l=c&&c.f?['Franco']:c&&c.t?c.t.map(t=>t[0]+'-'+t[1]+(HR.cruza(t)?'+1':'')):['—'];l.slice(0,3).forEach((s,k)=>g.fillText(s,N+i*W+10,y+16+k*26+(3-Math.min(3,l.length))*10))}});
+      const l=c&&c.f?['Franco']:c&&c.t?c.t.map(t=>t[0]+'-'+t[1]+(HR.cruza(t)?' ☾':'')):['—'];l.slice(0,3).forEach((s,k)=>g.fillText(s,N+i*W+10,y+16+k*26+(3-Math.min(3,l.length))*10))}});
   return cv};
 HR.blob=cv=>new Promise(r=>cv.toBlob(r,'image/png'));
 HR.descargar=async(lunes,e)=>{const cv=HR.png(lunes,e);if(!cv)return{err:'No se pudo dibujar la imagen'};const b=await HR.blob(cv);if(!b)return{err:'No se pudo crear la imagen'};
@@ -2422,34 +2444,46 @@ HR.sem=HR.lunes(ld(new Date()));HR.ver='';HR.sel=null;
 $('main').insertAdjacentHTML('beforeend',`<section id="hz" class="hide"><div class="card"><div class="lh"><h3>Horarios</h3><div class="pills" style="margin:0"><button id="hz_pa">‹ Anterior</button><button id="hz_ho">Esta semana</button><button id="hz_pn">Siguiente ›</button></div></div>
 <div class="form"><div><label>Ver</label><select id="hz_v"></select></div><div><button class="btn sec" id="hz_cp">Copiar a la semana siguiente</button></div><div><button class="btn sec" id="hz_wa">Enviar por WhatsApp</button></div><div><button class="btn sec" id="hz_im">Descargar imagen</button></div><div><button class="btn sec" id="hz_ic">Copiar imagen</button></div></div>
 <p class="mu" id="hz_t" style="margin:0 0 8px"></p><div class="wrap"><table id="hz_g"></table></div>
-<div id="hz_ed" class="card hide" style="margin-top:10px"><b id="hz_et"></b><div class="form" style="margin-top:8px"><div><label>Turno 1 entra</label><input id="hz_a1" placeholder="09:00"></div><div><label>Turno 1 sale</label><input id="hz_b1" placeholder="17:00"></div><div><label>Turno 2 entra</label><input id="hz_a2" placeholder="opcional"></div><div><label>Turno 2 sale</label><input id="hz_b2" placeholder="opcional"></div><div><label><input type="checkbox" id="hz_fr"> Franco</label></div><div><label>Nota (cambio excepcional)</label><input id="hz_nt" maxlength="120"></div></div><button class="btn" id="hz_gu">Guardar</button> <button class="btn sec" id="hz_bo">Dejar sin horario</button> <button class="btn sec" id="hz_ce">Cerrar</button></div></div>
+<div id="hz_ed" class="card hide" style="margin-top:10px"><b id="hz_et"></b><div class="form" style="margin-top:8px"><div><label>Turno 1 entra</label><input id="hz_a1" placeholder="09:00"></div><div><label>Turno 1 sale</label><input id="hz_b1" placeholder="17:00"></div><div><label>Turno 2 entra</label><input id="hz_a2" placeholder="opcional"></div><div><label>Turno 2 sale</label><input id="hz_b2" placeholder="opcional"></div><div><label><input type="checkbox" id="hz_fr"> Franco</label></div><div><label>Nota (cambio excepcional)</label><input id="hz_nt" maxlength="120"></div></div><p class="mu" style="margin:0 0 6px">Escribí las horas sin los dos puntos (9, 930, 21). Enter o Tab después de la salida guarda y pasa al día siguiente.</p><div id="hz_er" style="color:var(--bad);font-size:13px"></div><div id="hz_q" class="hide" style="margin:6px 0"></div><button class="btn" id="hz_gu">Guardar</button> <button class="btn sec" id="hz_bo">Dejar sin horario</button> <button class="btn sec" id="hz_ce">Cerrar</button></div></div>
 <div class="card" id="hz_cf"><h3>Empleados</h3><div class="chips" id="hz_em"></div><div class="form" style="margin-top:10px"><div><label>Agregar empleado</label><input id="hz_nn" placeholder="Nombre"></div><div><button class="btn sec" id="hz_na">Agregar</button></div><div><button class="btn sec" id="hz_us">Traer usuarios del programa</button></div></div></div>
-<div class="card"><h3>Historial de modificaciones</h3><div class="wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Canal</th></tr></thead><tbody id="hz_h"></tbody></table></div></div></section>`);
+<div class="card" id="hz_hc"><h3>Historial de modificaciones</h3><div class="wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Canal</th></tr></thead><tbody id="hz_h"></tbody></table></div></div></section>`);
 $('#masmenu').insertAdjacentHTML('beforeend','<button data-t="hz">Horarios</button>');
 {const b=$('#masmenu button[data-t="hz"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='hz'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
 MODT.hz='horarios';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.hz='Horarios';
 {const r0=relevante;relevante=t=>t==='hz'?true:r0(t)}
 HR.draw=()=>{if(!$('#hz')||$('#hz').classList.contains('hide'))return;const H=HR.d(),ed=HR.ed(),yo=HR.yo(),hoy=ld(new Date());
-  $('#hz_cf').classList.toggle('hide',!ed);$('#hz_cp').classList.toggle('hide',!ed);
-  const v=$('#hz_v'),pv=HR.ver;v.innerHTML='<option value="">Todos</option>'+H.emp.map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('');v.value=H.emp.some(x=>String(x.id)===String(pv))?pv:'';HR.ver=v.value;
-  const E=H.emp.filter(x=>!HR.ver||x.id===+HR.ver);
+  $('#hz_cf').classList.toggle('hide',!ed);$('#hz_hc').classList.toggle('hide',!ed);$('#hz_v').parentNode.classList.toggle('hide',!ed);$('#hz_cp').classList.toggle('hide',!ed);
+  const v=$('#hz_v'),pv=HR.ver;v.innerHTML='<option value="">Todos</option>'+HR.lista().map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('');v.value=HR.lista().some(x=>String(x.id)===String(pv))?pv:'';HR.ver=v.value;
+  const E=HR.lista().filter(x=>!HR.ver||x.id===+HR.ver);
   $('#hz_t').textContent='Semana del '+HR.corto(HR.sem)+' al '+HR.corto(HR.mas(HR.sem,6))+(ed?' · tocá un día para cargarlo o cambiarlo':'');
   $('#hz_g').innerHTML='<thead><tr><th>Empleado</th>'+[0,1,2,3,4,5,6].map(i=>`<th${HR.mas(HR.sem,i)===hoy?' style="color:var(--ac)"':''}>${HR.dia(HR.mas(HR.sem,i))}</th>`).join('')+'</tr></thead><tbody>'+
     (E.map(x=>`<tr${yo&&yo.id===x.id?' class="hz-yo" style="background:color-mix(in srgb,var(--ac) 12%,transparent)"':''}><td><b>${esc(x.nombre)}</b>${yo&&yo.id===x.id?' (vos)':''}</td>`+[0,1,2,3,4,5,6].map(i=>{const f=HR.mas(HR.sem,i),c=(H.plan[x.id]||{})[f];
-      return`<td data-e="${x.id}" data-f="${f}"${ed?' style="cursor:pointer"':''}>${c&&c.f?'<span class="tag low">Franco</span>':esc(HR.celTxt(c))||'<span class="mu">—</span>'}${c&&c.nota?` <span title="${esc(c.nota)}">✎</span>`:''}</td>`}).join('')+'</tr>').join('')||'<tr><td class="mu">Todavía no hay empleados en la grilla.</td></tr>')+'</tbody>';
-  $('#hz_em').innerHTML=H.emp.map(x=>`<span class="chip">${esc(x.nombre)}<button data-quitar="${x.id}" aria-label="Quitar a ${esc(x.nombre)}">×</button></span>`).join('')||'<span class="mu">Sin empleados</span>';
+      return`<td data-e="${x.id}" data-f="${f}"${ed?' style="cursor:pointer"':''}>${c&&c.f?'<span class="tag low">Franco</span>':esc(HR.celTxt(c))||'<span class="mu">—</span>'}${c&&c.nota?` <span title="${esc(c.nota)}">✎</span>`:''}</td>`}).join('')+'</tr>').join('')||'<tr><td class="mu">'+(ed?'Todavía no hay empleados en la grilla.':'Todavía no tenés horarios asignados')+'</td></tr>')+'</tbody>';
+  $('#hz_em').innerHTML=H.emp.map(x=>`<span class="chip">${esc(x.nombre)}<button data-quitar="${x.id}" aria-label="Quitar a ${esc(x.nombre)}" title="Quitar de Horarios (no borra el usuario)">${arm==='hzq'+x.id?'¿Quitar?':'×'}</button></span>`).join('')||'<span class="mu">Sin empleados</span>';
   $('#hz_h').innerHTML=H.hist.slice(-60).reverse().map(h=>`<tr><td>${new Date(h.t).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(h.quien)}</td><td style="white-space:normal">${esc(h.txt)}</td><td>${esc(h.canal)}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">Todavía no hubo cambios.</td></tr>'};
 MODS.push(HR.draw);
 HR.msg=r=>{if(r&&r.err)toast(r.err);return r&&!r.err};
 HR.editor=(e,f)=>{const c=(HR.d().plan[e]||{})[f]||{},t=c.t||[];HR.sel={e,f};$('#hz_ed').classList.remove('hide');$('#hz_et').textContent=HR.nom(e)+' · '+HR.dia(f);
-  [['a1',0,0],['b1',0,1],['a2',1,0],['b2',1,1]].forEach(([k,i,j])=>$('#hz_'+k).value=(t[i]||[])[j]||'');$('#hz_fr').checked=!!c.f;$('#hz_nt').value=c.nota||''};
+  [['a1',0,0],['b1',0,1],['a2',1,0],['b2',1,1]].forEach(([k,i,j])=>$('#hz_'+k).value=(t[i]||[])[j]||'');$('#hz_fr').checked=!!c.f;$('#hz_nt').value=c.nota||'';HR.noche=false;$('#hz_q').classList.add('hide');HR.chequear();$('#hz_a1').focus()};
 HR.leerEditor=()=>({t:[[$('#hz_a1').value,$('#hz_b1').value],[$('#hz_a2').value,$('#hz_b2').value]],f:$('#hz_fr').checked,nota:$('#hz_nt').value});
 HR.ir=n=>{HR.sem=HR.mas(HR.sem,n);draw()};
 HR.filtro=()=>HR.ver?+HR.ver:0;
 $('#hz_pa').onclick=()=>HR.ir(-7);$('#hz_pn').onclick=()=>HR.ir(7);$('#hz_ho').onclick=()=>{HR.sem=HR.lunes(ld(new Date()));draw()};
 $('#hz_v').onchange=e=>{HR.ver=e.target.value;draw()};
 $('#hz_g').onclick=e=>{const td=e.target.closest('td[data-e]');if(td&&HR.ed())HR.editor(+td.dataset.e,td.dataset.f)};
-$('#hz_gu').onclick=()=>{if(!HR.sel)return;if(HR.msg(HR.poner(HR.sel.e,HR.sel.f,HR.leerEditor()))){$('#hz_ed').classList.add('hide');draw()}};
+// Carga rápida: cada casilla de hora se formatea al salir; con una hora inválida se marca en rojo y no se guarda.
+HR.IDS=['a1','b1','a2','b2'];
+HR.chequear=()=>{let mal=0;HR.IDS.forEach(k=>{const el=$('#hz_'+k),v=el.value.trim(),h=v?HR.hora(v):'';if(h)el.value=h;el.style.outline=v&&!h?'2px solid var(--bad)':'';if(v&&!h)mal++});
+  $('#hz_er').textContent=mal?'Hora inválida: escribí por ejemplo 9, 930 o 21:30':'';return!mal};
+HR.guardarEd=sig=>{if(!HR.sel)return;const f=$('#hz_fr').checked;if(!f){if(!HR.chequear())return;
+    if(!HR.noche){const d=[['a1','b1'],['a2','b2']].find(([a,b])=>HR.dudoso([$('#hz_'+a).value,$('#hz_'+b).value]));
+      if(d){const s=HR.dudoso([$('#hz_'+d[0]).value,$('#hz_'+d[1]).value]);const q=$('#hz_q');q.classList.remove('hide');q.innerHTML=`<b>¿Termina a las ${s}?</b> <button class="btn sec" data-si="${d[1]}" data-v="${s}">Sí, a las ${s}</button> <button class="btn sec" data-no="1">No, termina al día siguiente</button>`;return}}}
+  const{e,f:fe}=HR.sel;if(HR.msg(HR.poner(e,fe,HR.leerEditor()))){const n=HR.mas(fe,1);if(sig&&n<=HR.mas(HR.sem,6))HR.editor(e,n);else $('#hz_ed').classList.add('hide');draw()}};
+$('#hz_gu').onclick=()=>HR.guardarEd(false);
+$('#hz_q').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.si)$('#hz_'+b.dataset.si).value=b.dataset.v;else HR.noche=true;$('#hz_q').classList.add('hide');HR.guardarEd(false)};
+HR.IDS.forEach((k,i)=>{const el=$('#hz_'+k);el.onblur=()=>{HR.chequear()};el.oninput=()=>{HR.noche=false;$('#hz_q').classList.add('hide')};
+  el.onkeydown=e=>{const fin=k==='b2'||(k==='b1'&&!$('#hz_a2').value.trim()),ir=(e.key==='Enter'||(e.key==='Tab'&&!e.shiftKey&&fin));if(!ir)return;e.preventDefault();
+    if(fin)HR.guardarEd(true);else $('#hz_'+HR.IDS[i+1]).focus()}});
 $('#hz_bo').onclick=()=>{if(!HR.sel)return;if(HR.msg(HR.poner(HR.sel.e,HR.sel.f,{t:[]}))){$('#hz_ed').classList.add('hide');draw()}};
 $('#hz_ce').onclick=()=>$('#hz_ed').classList.add('hide');
 $('#hz_cp').onclick=()=>{const r=HR.copiar(HR.sem,arm==='hzcp');if(r.existe){armed('hzcp');return toast('La semana siguiente ya tiene horarios: tocá otra vez para reemplazarlos')}if(HR.msg(r)){HR.sem=r.sig;toast('Semana copiada');draw()}};
@@ -2458,7 +2492,7 @@ $('#hz_im').onclick=async()=>{if(HR.msg(await HR.descargar(HR.sem,HR.filtro())))
 $('#hz_ic').onclick=async()=>{if(HR.msg(await HR.copiarImg(HR.sem,HR.filtro())))toast('Imagen copiada: pegala en WhatsApp')};
 $('#hz_na').onclick=()=>{if(HR.msg(HR.agregar($('#hz_nn').value))){$('#hz_nn').value='';draw()}};
 $('#hz_us').onclick=async()=>{const r=await HR.traer();if(HR.msg(r)){toast(r.n+' empleado(s) agregado(s)');draw()}};
-$('#hz_em').onclick=e=>{const b=e.target.closest('[data-quitar]');if(b&&armed('hzq'+b.dataset.quitar)&&HR.msg(HR.quitar(+b.dataset.quitar)))draw()};
+$('#hz_em').onclick=e=>{const b=e.target.closest('[data-quitar]');if(b&&armed('hzq'+b.dataset.quitar)&&HR.msg(HR.quitar(+b.dataset.quitar))){if(HR.sel&&HR.sel.e===+b.dataset.quitar){HR.sel=null;$('#hz_ed').classList.add('hide')}toast('Quitado de Horarios (el usuario sigue en el programa)');draw()}};
 </script>
 <script>
 // ===== Aumento masivo de precios: un porcentaje (+ o -) a todos los productos, a una categoría o a un proveedor, con vista previa =====
@@ -2467,7 +2501,7 @@ $('#hz_em').onclick=e=>{const b=e.target.closest('[data-quitar]');if(b&&armed('h
 // El proveedor de un producto es el de su último pedido (igual que en Reposición). Requiere permiso de editar y eliminar productos (no cajeros).
 const PM={st:{pct:'',alc:'todos',val:'',vista:null},MIN:-90,MAX:500};
 PM.redondear=(v,orig)=>Number.isInteger(orig)?Math.round(v):Math.round(v*100)/100;
-PM.cats=()=>[...new Set(db.prods.map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
+PM.cats=()=>[...new Set(db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
 PM.provs=()=>[...new Set(RP.prov().values())].sort();
 // Calcula sin modificar nada. Devuelve {err} o {pct,items:[{id,name,antes,despues}],omitidos}.
 PM.calc=(pct,alc,val)=>{pct=typeof pct==='number'?pct:UT.num(pct);
@@ -2701,6 +2735,13 @@ PCEL.cobros=info=>{if(!info||!Array.isArray(info.pays))return;
   if(info.revision)toast('Hay '+info.revision+' cobro(s) del celular para revisar: la deuda cambió en el local');
   if(!document.querySelector('.ov'))draw()};
 if(ED&&sp.cobrosCel)sp.cobrosCel.alCambiar(PCEL.cobros);
+// Horarios cambiados desde el celular: la PC ya los guardó (proceso principal); se trae la planificación nueva a la ventana para no pisarla al guardar.
+PCEL.horarios=info=>{if(!info||!info.horarios)return;
+  db.horarios=info.horarios;if(Array.isArray(info.horariosCel))db.horariosCel=info.horariosCel;
+  if(typeof info.rev==='number'){rev=info.rev;db.rev=info.rev}
+  if(info.aplicados)toast('Horarios actualizados desde el celular ('+info.aplicados+')');
+  if(!document.querySelector('.ov'))draw()};
+if(ED&&sp.horariosCel)sp.horariosCel.alCambiar(PCEL.horarios);
 </script>
 <script>
 // ===== Cobro con Mercado Pago (QR en pantalla y terminal Point), con la cuenta del propio comercio =====
@@ -2857,11 +2898,15 @@ if(FA.ok()){const h=$('#hist');if(h)h.addEventListener('click',e=>{const q=e.tar
 // Bloque fiscal del comprobante: datos obligatorios, CAE y QR oficial. El QR se dibuja en el proceso principal (necesitaFA.cargarQr antes de mostrar).
 FA.necesitaQr=s=>FA.ok()&&s&&s.fe&&s.fe.cae&&s.fe.qr&&!(s.fe.cae in FA.qrC);
 FA.cargarQr=async s=>{try{FA.qrC[s.fe.cae]=await sp.arca.qr(s.fe.qr)}catch(x){FA.qrC[s.fe.cae]=''}};
-FA.bloque=s=>{const f=s&&s.fe;if(!f||!f.cae)return'';const e=f.emisor||{},r=f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[r.docTipo];
+FA.bloque=s=>{const f=s&&s.fe;if(!f||!f.cae||f.amb==='homologacion')return'';   // lo de prueba (homologación) se imprime como un ticket común: sin CAE ni QR
+  const e=f.emisor||{},r=f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[r.docTipo];
   return `<hr><div style="text-align:center"><b>${esc(FA.nombre(f))}</b>${f.amb==='homologacion'?'<br><b>PRUEBA - SIN VALIDEZ FISCAL</b>':''}<br>Fecha de emisión: ${FA.fecha(f.fecha)}</div>
-  <div style="margin-top:4px">${esc(e.razon||'')}<br>CUIT: ${esc(e.cuit||'')} · ${e.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'}${e.domicilio?'<br>'+esc(e.domicilio):''}${e.inicio?'<br>Inicio de actividades: '+esc(e.inicio):''}${typeof TK!=='undefined'&&TK.iibb()?'<br>Ingresos Brutos: '+esc(TK.iibb()):''}</div>
+  <div style="margin-top:4px">${esc(e.razon||'')}<br>CUIT: ${esc(e.cuit||'')} · ${e.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'}${e.domicilio?'<br>'+esc(e.domicilio):''}${e.inicio?'<br>Inicio de actividades: '+esc(e.inicio):''}</div>
   <div style="margin-top:4px">Cliente: ${dc?dc+' '+esc(r.docNro):'Consumidor final'} · ${esc(FA.COND[r.condIva]||'')}</div>${f.iva>0?`<div>Neto gravado ${fmt(f.neto)} · IVA ${fmt(f.iva)}</div>`:''}
   <div style="margin-top:4px">CAE: ${esc(f.cae)}<br>Vencimiento del CAE: ${FA.fecha(f.vto)}</div>${FA.qrC[f.cae]?`<div style="width:110px;margin:6px auto 0">${FA.qrC[f.cae]}</div>`:''}`};
+
+// Cierre del ticket angosto: CAE, vencimiento y QR (lo demás de la factura lo arma TK.html).
+FA.pie=s=>{const f=s&&s.fe;if(!f||!f.cae||f.amb==='homologacion')return'';return `<hr><div style="text-align:center">CAE: ${esc(f.cae)}<br>Vencimiento del CAE: ${FA.fecha(f.vto)}</div>${FA.qrC[f.cae]?`<div style="width:110px;margin:6px auto 0">${FA.qrC[f.cae]}</div>`:''}`};
 
 // ---- Asistente de conexión (Configuración > Tu negocio) ----
 if(FA.ok()){const n=$('#cfg_fa');if(n){n.insertAdjacentHTML('beforeend',`<div class="card" id="fa" data-kw="arca afip factura electronica certificado cuit punto de venta homologacion produccion monotributo iva"><h3>Facturación electrónica (ARCA)</h3><div id="fa_e" style="margin:8px 0"></div><div id="fa_adm"><div id="fa_guia"></div>
@@ -2941,39 +2986,54 @@ FA.transpBloque=s=>{if(!s)return'';const c=FA.transpCfg();if(!c.on)return'';cons
 // ===== Ticket de venta: diseño, logo en blanco y negro y configuración por comercio =====
 // Todo se guarda en db.shop.tk (junto a nombre, dirección y teléfono). El ancho del papel sigue siendo db.shop.w
 // (48 = papel de 58 mm, 72 = papel de 80 mm, 'a4'). Los datos fiscales de ARCA (CAE + QR) los sigue dibujando FA.bloque.
-const TK={MAX_LOGO:150000,MAX_ARCHIVO:4e6,MAX_SRC:120000,TAM:{c:.35,m:.6,g:1},PLANT:['completa','compacta'],tim:null};
+const TK={MAX_LOGO:150000,MAX_ARCHIVO:4e6,MAX_SRC:120000,TAM:{c:.35,m:.6,g:1},tim:null};
 const TK_B64=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/;
-TK.cfg=()=>{const t=(db.shop&&db.shop.tk)||{};return{plantilla:TK.PLANT.includes(t.plantilla)?t.plantilla:'completa',head:String(t.head||'').slice(0,240),foot:String(t.foot||'').slice(0,240),
-  cuit:String(t.cuit||'').slice(0,20),iva:String(t.iva||'').slice(0,40),iibb:String(t.iibb||'').slice(0,30),inicio:String(t.inicio||'').slice(0,10),
+TK.ep=e=>{e=e||{};return{tipo:e.tipo==='red'?'red':'windows',impresora:String(e.impresora||'').slice(0,200),ip:String(e.ip||'').slice(0,15),puerto:String(e.puerto||'').slice(0,5),qr:e.qr==='nativo'?'nativo':'imagen'}};
+TK.cfg=()=>{const t=(db.shop&&db.shop.tk)||{};return{head:String(t.head||'').slice(0,240),foot:String(t.foot||'').slice(0,240),
+  cuit:String(t.cuit||'').slice(0,20),iva:String(t.iva||'').slice(0,40),inicio:String(t.inicio||'').slice(0,10),
+  modo:t.modo==='escpos'?'escpos':'driver',ep:TK.ep(t.ep),
   logo:{on:!!(t.logo&&t.logo.on),size:TK.TAM[t.logo&&t.logo.size]?t.logo.size:'m',data:t.logo&&TK_B64.test(t.logo.data||'')&&t.logo.data.length<=TK.MAX_LOGO?t.logo.data:'',src:t.logo&&TK_B64.test(t.logo.src||'')?t.logo.src:''}}};
-TK.set=p=>{db.shop=db.shop||{};db.shop.tk={...TK.cfg(),...p,logo:{...TK.cfg().logo,...(p.logo||{})}}};
+TK.set=p=>{db.shop=db.shop||{};const a=TK.cfg();db.shop.tk={...a,...p,logo:{...a.logo,...(p.logo||{})},ep:{...a.ep,...(p.ep||{})}}};
 // Datos del comercio: lo que escribió el dueño y, si falta, lo que ya tiene cargado ARCA.
 TK.datos=()=>{const c=TK.cfg(),a=(typeof FA!=='undefined'&&FA.e&&FA.e.cfg)||{};
-  return{cuit:c.cuit||a.cuit||'',iva:c.iva||(a.condIva?(a.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'):''),iibb:c.iibb,inicio:c.inicio||a.inicio||''}};
-TK.iibb=()=>TK.cfg().iibb;
-TK.fiscal=s=>!!(s&&s.fe&&s.fe.cae);
+  return{cuit:c.cuit||a.cuit||'',iva:c.iva||(a.condIva?(a.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'):''),inicio:c.inicio||a.inicio||''}};
+
+// Fiscal = factura real con CAE. Lo emitido en homologación (prueba de ARCA) se imprime igual que un ticket no fiscal, sin CAE ni QR.
+TK.fiscal=s=>!!(s&&s.fe&&s.fe.cae&&s.fe.amb!=='homologacion');
 const tkLineas=t=>esc(String(t||'')).split(/\r?\n/).slice(0,4).map(x=>x.trim()).filter(Boolean).join('<br>');
 TK.cant=i=>UT.esKg(i)?UT.cantTxt(i):i.u&&i.u!=='u'?i.qty.toLocaleString('es-AR',{maximumFractionDigits:3})+' '+i.u:Number.isInteger(i.qty)?String(i.qty):i.qty.toLocaleString('es-AR',{maximumFractionDigits:3});
 TK.lineaTot=i=>i.tot!=null?i.tot:i.qty*i.price;
 TK.ahorro=s=>Math.round(s.items.reduce((a,i)=>a+(UT.esKg(i)||!(i.lp>i.price)?0:i.lp*i.qty-TK.lineaTot(i)),0)*100)/100;
 TK.logoHtml=()=>{const l=TK.cfg().logo;return l.on&&l.data?`<div style="text-align:center;margin-bottom:4px"><img alt="" src="${l.data}" style="width:${TK.TAM[l.size]*100}%;image-rendering:pixelated;display:inline-block"></div>`:''};
 TK.leyenda=s=>TK.fiscal(s)?'':'Comprobante no válido como factura';
-TK.item=(i,comp)=>{const kg=UT.esKg(i),tot=fmt(TK.lineaTot(i)),ser=i.series?` (N.º ${esc(i.series.join(', '))})`:'',nom=(kg?TK.cant(i)+' x ':'')+esc(i.name)+ser,det=kg?`<div style="white-space:nowrap">&nbsp;&nbsp;${fmt(i.price)}/kg</div>`:comp&&i.qty===1?'':`<div style="white-space:nowrap">&nbsp;&nbsp;${TK.cant(i)} x ${fmt(i.price)}</div>`;
-  return `<div class="r"><span>${nom}</span><b style="white-space:nowrap;font-weight:400">${tot}</b></div>${det}`};
-// Ticket angosto (papel térmico). `s` = venta, `sh` = db.shop, `d` = fecha.
-TK.html=(s,sh,d)=>{const c=TK.cfg(),comp=c.plantilla==='compacta',fis=TK.fiscal(s),dt=TK.datos(),ah=TK.ahorro(s),sub=Math.round((s.total+ah)*100)/100;
-  const fiscalLin=!fis&&!comp?[dt.cuit&&'CUIT: '+esc(dt.cuit),dt.iva&&esc(dt.iva),dt.iibb&&'Ingresos Brutos: '+esc(dt.iibb),dt.inicio&&'Inicio de actividades: '+esc(dt.inicio)].filter(Boolean).join('<br>'):'';
-  const n=s.items.reduce((a,i)=>a+(i.u==='kg'?1:i.qty),0);
-  const vuelto=s.pay==='Efectivo'&&s.rec>0?`<div class="r"><span>Recibido</span><span>${fmt(s.rec)}</span></div><div class="r"><span>Vuelto</span><span>${fmt(Math.max(0,Math.round((s.rec-s.total)*100)/100))}</span></div>`:'';
-  return `${TK.logoHtml()}<div style="text-align:center"><b style="font-size:15px">${esc(sh.n||'StockProject')}</b>${sh.a?'<br>'+esc(sh.a):''}${sh.t?'<br>Tel: '+esc(sh.t):''}${fiscalLin?'<br>'+fiscalLin:''}${c.head?'<br>'+tkLineas(c.head):''}</div><hr>`
-  +(fis?'':`<div style="text-align:center"><b>COMPROBANTE DE PAGO</b><br>Documento no válido como factura</div><hr>`)
-  +`<div class="r"><span>Operación N.º</span><b>${String(s.id).padStart(6,'0')}</b></div>${d.toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}${s.cname?'<br>Cliente: '+esc(s.cname):''}<hr>`
-  +s.items.map(i=>TK.item(i,comp)).join('')+'<hr>'
-  +(ah>0?`<div class="r"><span>Subtotal</span><span>${fmt(sub)}</span></div><div class="r"><span>Descuento aplicado${s.disc?': '+s.disc+' %':''}</span><span>-${fmt(ah)}</span></div>`:'')
-  +`<div class="r" style="font-size:14px"><b>TOTAL</b><b>${fmt(s.total)}</b></div>`+(comp?'':`<div class="r"><span>Artículos</span><span>${n.toLocaleString('es-AR',{maximumFractionDigits:3})}</span></div>`)
-  +`<div class="r"><span>Pago</span><span>${esc(s.pay)}</span></div>${vuelto}${!ah&&s.disc?'Descuento aplicado: '+s.disc+' %<br>':''}<hr>`
-  +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`};
-// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----
+// Una línea por producto (nombre a la izquierda, importe a la derecha); la cantidad y el precio unitario van en una segunda línea chica solo si la cantidad no es 1 o es por peso.
+// Firma del sistema: siempre activa, al final y chica. En 58 mm no entra la dirección web en una línea, así que va solo el nombre.
+TK.FIRMA='Sistema StockProject · stockprojectapp.vercel.app';TK.FIRMA_CORTA='Sistema StockProject';
+TK.firmaHtml=w=>`<div class="fm" style="text-align:center;font-size:9px;margin-top:10px;white-space:nowrap">${w===72?TK.FIRMA:TK.FIRMA_CORTA}</div>`;
+TK.item=i=>{const kg=UT.esKg(i),ser=i.series?` (N.º ${esc(i.series.join(', '))})`:'',
+  det=kg||i.qty!==1?`<div style="font-size:11px;padding-left:12px;white-space:nowrap">${TK.cant(i)} x ${fmt(i.price)}${kg?'/kg':''}</div>`:'';
+  return `<div class="r"><span>${esc(i.name)}${ser}</span><span style="white-space:nowrap">${fmt(TK.lineaTot(i))}</span></div>${det}`};
+const tkFila=(l,r)=>`<div class="r"><span>${l}</span><span style="white-space:nowrap">${r}</span></div>`;
+const tkTitulo=(a,b)=>`<div style="text-align:center"><b style="font-size:13px">${a}</b>${b?'<br>'+b:''}</div>`;
+// Ticket angosto (papel térmico). Bloques: comercio / comprobante / fecha y cliente / detalle / totales / pago / pie. `s` = venta, `sh` = db.shop, `d` = fecha.
+TK.html=(s,sh,d)=>{const c=TK.cfg(),fis=TK.fiscal(s),f=fis?s.fe:null,e=f&&f.emisor||{},dt=TK.datos(),ah=TK.ahorro(s),sub=Math.round((s.total+ah)*100)/100,fa=typeof FA!=='undefined';
+  const comercio=fis?[e.razon&&esc(e.razon),(e.domicilio||sh.a)&&esc(e.domicilio||sh.a),e.cuit&&'CUIT: '+esc(e.cuit),(e.condIva==='ri'?'IVA Responsable Inscripto':'Responsable Monotributo'),e.inicio&&'Inicio de actividades: '+esc(e.inicio)]
+    :[sh.a&&esc(sh.a),sh.t&&'Tel: '+esc(sh.t),dt.cuit&&'CUIT: '+esc(dt.cuit),dt.iva&&esc(dt.iva),dt.inicio&&'Inicio de actividades: '+esc(dt.inicio)];
+  const nf=fis&&fa?FA.nombre(f).replace(/^Factura\s+/,'').split(' '):[];
+  const rc=f&&f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[rc.docTipo],cli=fis?(dc?dc+' '+esc(rc.docNro):'Consumidor final'):(s.cname?esc(s.cname):'');
+  const vuelto=s.pay==='Efectivo'&&s.rec>0?tkFila('Recibido',fmt(s.rec))+tkFila('Vuelto',fmt(Math.max(0,Math.round((s.rec-s.total)*100)/100))):'';
+  const fecha=d.toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
+  return `${TK.logoHtml()}<div style="text-align:center"><b style="font-size:15px">${esc(sh.n||'StockProject')}</b>${comercio.filter(Boolean).map(x=>'<br>'+x).join('')}${c.head?'<br>'+tkLineas(c.head):''}</div><hr>`
+  +(fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
+  +tkFila('Fecha',fecha)+(cli?tkFila('Cliente',cli):'')+(fis&&dc&&fa?'<div style="font-size:11px">'+esc(FA.COND[rc.condIva]||'')+'</div>':'')+'<hr>'
+  +s.items.map(TK.item).join('')+'<hr>'
+  +(ah>0?tkFila('Subtotal',fmt(sub))+tkFila('Descuento'+(s.disc?' '+s.disc+' %':''),'-'+fmt(ah)):'')
+  +(f&&f.iva>0?tkFila('Neto gravado',fmt(f.neto))+tkFila('IVA',fmt(f.iva)):'')
+  +`<div class="r tt" style="font-size:18px;font-weight:700;margin:4px 0"><span>TOTAL</span><span>${fmt(s.total)}</span></div><hr>`
+  +tkFila('Pago',esc(s.pay))+vuelto+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
+  +(fa?FA.transpBloque(s):'')
+  +(fis&&fa?FA.pie(s):'')+'<hr>'
+  +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`+TK.firmaHtml(sh.w)};// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----
 // Promedia los píxeles al ancho pedido (sobre fondo blanco) y devuelve niveles de gris.
 TK.escalarGris=(rgba,w,h,tw)=>{const th=Math.max(1,Math.round(h*tw/w)),g=new Uint8Array(tw*th),fx=w/tw,fy=h/th;
   for(let y=0;y<th;y++)for(let x=0;x<tw;x++){let sum=0,k=0;const y0=Math.floor(y*fy),y1=Math.max(y0+1,Math.floor((y+1)*fy)),x0=Math.floor(x*fx),x1=Math.max(x0+1,Math.floor((x+1)*fx));
@@ -3002,26 +3062,63 @@ TK.cargar=async f=>{if(!f||!/^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type))thro
   let w=Math.min(576,im.width);for(let n=0;n<6;n++){const h=Math.max(1,Math.round(im.height*w/im.width)),cv=tkCanvas(w,h),cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(im,0,0,w,h);
     const s=cv.toDataURL('image/jpeg',.8);if(s.length<=TK.MAX_SRC){TK.set({logo:{src:s,on:true}});await TK.generar();return true}w=Math.round(w*.7)}
   throw new Error('La imagen es demasiado grande para guardarla')};
+// ---- ESC/POS directo: el ticket de pantalla (HTML) se convierte en un documento simple y el programa principal arma los bytes ----
+TK.htmlADoc=raiz=>{const doc=[];let buf='',cen=false,neg=true,hay=false,ind='';
+  const flush=()=>{const sg=buf.replace(/[\s\u00a0]+/g,' ').trim(),s=ind+sg;if(sg)doc.push({k:'txt',s,al:cen?'c':'l',b:hay&&neg});buf='';neg=true;hay=false};
+  const sp2=n=>n.textContent.replace(/[\s\u00a0]+/g,' ').trim();
+  const walk=(n,enB)=>{for(const x of n.childNodes){
+    if(x.nodeType===3){if(x.textContent.trim()){if(enB)hay=true;else neg=false}buf+=x.textContent;continue}
+    if(x.nodeType!==1)continue;const g=x.tagName.toUpperCase(),st=x.getAttribute('style')||'';
+    if(g==='BR'){flush();continue}if(g==='HR'){flush();doc.push({k:'hr'});continue}
+    if(g==='IMG'){flush();doc.push({k:'logo'});continue}if(g==='SVG')continue;
+    if(g==='DIV'&&x.classList.contains('r')){flush();const h=[...x.children],big=x.classList.contains('tt');doc.push({k:'lr',l:sp2(h[0]),r:sp2(h[1]||h[0]),b:big,big});continue}
+    if(x.classList.contains('fm')){flush();doc.push({k:'feed',n:1},{k:'txt',s:sp2(x),al:'c',sm:true});continue}
+    if(x.querySelector('svg')){flush();doc.push({k:'qr'});continue}
+    if(g==='DIV'){flush();const ant=cen,ai=ind;cen=cen||/center/.test(st);if(/padding-left/.test(st))ind='  ';walk(x,enB);flush();cen=ant;ind=ai;continue}
+    walk(x,enB||g==='B')}};
+  walk(raiz,false);flush();return doc};
+TK.escpos=async s=>{const c=TK.cfg(),e=c.ep,w=db.shop.w;if(!window.sp||!sp.escpos)return{ok:false,err:'Esta función solo está en el programa de escritorio'};
+  if(w==='a4')return{ok:false,err:'ESC/POS es para papel de 58 u 80 mm'};
+  const el=document.createElement('div');el.innerHTML=TK.html(s,db.shop,new Date(s.date));
+  const doc=TK.htmlADoc(el).map(x=>x.k==='qr'?{k:'qr',d:TK.fiscal(s)?s.fe.qr:''}:x);
+  try{return await sp.escpos.imprimir({doc,cols:w==48?32:48,logo:c.logo.on?c.logo.data:'',qr:e.qr,destino:{tipo:e.tipo,impresora:e.impresora,ip:e.ip,puerto:e.puerto}})}catch(x){return{ok:false,err:'No se pudo imprimir'}}};
+// Imprime por ESC/POS si está elegido; si falla ofrece el driver de Windows (la venta ya está guardada: no se pierde nada).
+TK.imprimir=async(s,porDriver)=>{const r=await TK.escpos(s);if(r.ok)return;let usar=false;try{usar=confirm('No se pudo imprimir directo (ESC/POS): '+(r.err||'error')+'\n\n¿Querés imprimirlo por el driver de Windows?')}catch(x){}if(usar)porDriver()};
+TK.usaEscpos=h=>!!(window.sp&&sp.escpos&&TK.cfg().modo==='escpos'&&db.shop.w!=='a4'&&lastS&&h===lastH);
 // ---- Pantalla de configuración (Configuración > Mi negocio) ----
 TK.MUESTRA=()=>({id:128,date:new Date().toISOString(),pay:'Efectivo',rec:15000,total:11400,items:[{name:'Yerba mate 1 kg',qty:1,price:4200,lp:4200},{name:'Queso cremoso',qty:.35,u:'kg',price:12000,tot:4200},{name:'Alfajor triple',qty:2,price:1500,lp:1700,tot:3000}]});
 TK.preview=()=>{const p=document.getElementById('tk_prev');if(!p||!db.shop)return;const w=db.shop.w;p.style.width=w==='a4'?'':((w||72)+8)+'mm';p.innerHTML=TK.html(TK.MUESTRA(),db.shop,new Date())};
-TK.pintar=()=>{const k=document.getElementById('cfg_ticket');if(!k||!db.shop||k.contains(document.activeElement))return;const c=TK.cfg(),v=(i,x)=>{document.getElementById(i).value=x};
-  v('tk_w',String(db.shop.w||72));v('tk_pl',c.plantilla);v('tk_cuit',c.cuit);v('tk_iva',c.iva);v('tk_iibb',c.iibb);v('tk_ini',c.inicio);v('tk_head',c.head);v('tk_foot',c.foot);v('tk_sz',c.logo.size);
-  document.getElementById('tk_on').checked=c.logo.on;document.getElementById('tk_quitar').classList.toggle('hide',!c.logo.src);TK.preview()};
-TK.guardar=()=>{const g=i=>document.getElementById(i).value.trim();TK.set({plantilla:g('tk_pl'),cuit:g('tk_cuit'),iva:g('tk_iva'),iibb:g('tk_iibb'),inicio:g('tk_ini'),head:g('tk_head'),foot:g('tk_foot'),logo:{on:document.getElementById('tk_on').checked,size:g('tk_sz')}});
+TK.pintar=forzar=>{const k=document.getElementById('cfg_ticket');if(!k||!db.shop||(forzar!==true&&k.contains(document.activeElement)))return;const c=TK.cfg(),v=(i,x)=>{document.getElementById(i).value=x};
+  v('tk_w',String(db.shop.w||72));v('tk_cuit',c.cuit);v('tk_iva',c.iva);v('tk_ini',c.inicio);v('tk_head',c.head);v('tk_foot',c.foot);v('tk_sz',c.logo.size);
+  document.getElementById('tk_on').checked=c.logo.on;document.getElementById('tk_quitar').classList.toggle('hide',!c.logo.src);
+  v('tk_modo',c.modo);v('tk_tipo',c.ep.tipo);v('tk_ip',c.ep.ip);v('tk_pto',c.ep.puerto);v('tk_qr',c.ep.qr);TK.opcionImp(c.ep.impresora);v('tk_imp',c.ep.impresora);
+  const e=document.getElementById('tk_ep');e.classList.toggle('hide',c.modo!=='escpos'||!(window.sp&&sp.escpos));document.getElementById('tk_wi').classList.toggle('hide',c.ep.tipo!=='windows');document.getElementById('tk_red').classList.toggle('hide',c.ep.tipo!=='red');TK.preview()};
+TK.opcionImp=n=>{const s=document.getElementById('tk_imp');if(n&&![...s.options].some(o=>o.value===n))s.add(new Option(n,n))};
+TK.buscar=async()=>{const m=document.getElementById('tk_epmsg');if(!window.sp||!sp.escpos)return;const r=await sp.escpos.impresoras(),s=document.getElementById('tk_imp'),a=s.value;
+  if(!r.ok){m.textContent=r.err;return}s.innerHTML='';s.add(new Option('(elegí una)',''));r.lista.forEach(n=>s.add(new Option(n,n)));TK.opcionImp(a);s.value=a;m.textContent=r.lista.length?'Encontré '+r.lista.length+' impresora(s) instalada(s) en Windows.':'Windows no tiene impresoras instaladas.'};
+TK.prueba=async()=>{const m=document.getElementById('tk_epmsg');TK.guardar();m.textContent='Enviando prueba…';const r=await TK.escpos(TK.MUESTRA());m.textContent=r.ok?'Listo: se envió la prueba. Si no salió nada, revisá que la impresora esté encendida, con papel y que sea ESC/POS.':'No se pudo imprimir la prueba: '+(r.err||'error')+'. Mientras tanto podés elegir "Por el driver de Windows".'};
+TK.guardar=()=>{const g=i=>document.getElementById(i).value.trim();TK.set({modo:g('tk_modo')==='escpos'?'escpos':'driver',ep:{tipo:g('tk_tipo'),impresora:g('tk_imp'),ip:g('tk_ip'),puerto:g('tk_pto'),qr:g('tk_qr')},cuit:g('tk_cuit'),iva:g('tk_iva'),inicio:g('tk_ini'),head:g('tk_head'),foot:g('tk_foot'),logo:{on:document.getElementById('tk_on').checked,size:g('tk_sz')}});
   const w=g('tk_w');db.shop.w=w==='a4'?'a4':+w;clearTimeout(TK.tim);TK.tim=setTimeout(save,300);TK.preview()};
 TK.init=()=>{const base=document.getElementById('cfg_datos');if(!base||document.getElementById('cfg_ticket'))return;
-  base.insertAdjacentHTML('afterend',`<div class="card" id="cfg_ticket" data-kw="ticket logo comprobante papel impresora 58 80 encabezado pie cuit ingresos brutos plantilla"><h3>Ticket de venta</h3><p class="mu cfg-e">Elegí cómo sale impreso el comprobante. La vista previa se actualiza sola.</p>
+  base.insertAdjacentHTML('afterend',`<div class="card" id="cfg_ticket" data-kw="ticket logo comprobante papel impresora 58 80 encabezado pie cuit"><h3>Ticket de venta</h3><p class="mu cfg-e">Elegí cómo sale impreso el comprobante. La vista previa se actualiza sola.</p>
 <div class="form" style="margin:0"><div><label for="tk_w">Ancho del papel</label><select id="tk_w"><option value="48">Papel de 58 mm</option><option value="72">Papel de 80 mm</option><option value="a4">Hoja A4</option></select></div>
-<div><label for="tk_pl">Plantilla</label><select id="tk_pl"><option value="completa">Completa</option><option value="compacta">Compacta (más corta)</option></select></div>
+
 <div><label for="tk_cuit">CUIT</label><input id="tk_cuit" maxlength="20" placeholder="Si usás ARCA se toma de ahí"></div><div><label for="tk_iva">Condición frente al IVA</label><input id="tk_iva" maxlength="40" placeholder="Ej: Responsable Monotributo"></div>
-<div><label for="tk_iibb">Ingresos Brutos</label><input id="tk_iibb" maxlength="30"></div><div><label for="tk_ini">Inicio de actividades</label><input id="tk_ini" maxlength="10" placeholder="dd/mm/aaaa"></div>
+<div><label for="tk_ini">Inicio de actividades</label><input id="tk_ini" maxlength="10" placeholder="dd/mm/aaaa"></div>
 <div><label for="tk_head">Encabezado (opcional)</label><textarea id="tk_head" rows="2" maxlength="240"></textarea></div><div><label for="tk_foot">Pie (opcional)</label><textarea id="tk_foot" rows="2" maxlength="240"></textarea></div>
 <div><label><input type="checkbox" id="tk_on"> Mostrar logo</label><br><input type="file" id="tk_file" accept="image/*"><div class="mu" id="tk_msg" style="margin-top:4px">Se convierte a blanco y negro. Algunas impresoras térmicas no imprimen imágenes: si es tu caso, destildá el logo.</div></div>
 <div><label for="tk_sz">Tamaño del logo</label><select id="tk_sz"><option value="c">Chico</option><option value="m">Mediano</option><option value="g">Grande</option></select> <button class="btn sec hide" id="tk_quitar" type="button">Quitar logo</button></div></div>
+<div style="margin-top:10px"><label for="tk_modo">Impresión</label><select id="tk_modo"><option value="driver">Por el driver de Windows (actual)</option><option value="escpos">ESC/POS directo (térmicas)</option></select>
+<div id="tk_ep" class="hide" style="margin-top:8px"><p class="mu">Manda el ticket directo a la impresora térmica, sin pasar por el driver gráfico. Si falla, el programa te ofrece imprimirlo por el driver y la venta no se pierde.</p>
+<div class="form" style="margin:0"><div><label for="tk_tipo">Conexión</label><select id="tk_tipo"><option value="windows">Impresora instalada en Windows</option><option value="red">Impresora de red (IP)</option></select></div>
+<div id="tk_wi"><label for="tk_imp">Impresora</label><select id="tk_imp"><option value="">(elegí una)</option></select> <button class="btn sec" id="tk_buscar" type="button">Buscar</button></div>
+<div id="tk_red" class="hide"><label for="tk_ip">IP de la impresora</label><input id="tk_ip" maxlength="15" placeholder="192.168.0.50"> <label for="tk_pto">Puerto</label><input id="tk_pto" maxlength="5" placeholder="9100" style="width:80px"><div class="mu">Solo IP de tu red local.</div></div>
+<div><label for="tk_qr">QR de la factura</label><select id="tk_qr"><option value="imagen">Como imagen (recomendado)</option><option value="nativo">Comando propio de la impresora</option></select></div>
+<div><button class="btn" id="tk_prueba" type="button">Imprimir prueba</button><div class="mu" id="tk_epmsg" role="status"></div></div></div></div></div>
 <div style="margin-top:10px"><b>Vista previa</b><div id="tk_prev" style="margin:6px auto 0;background:#fff;color:#000;font:12px/1.35 monospace;padding:4mm;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:100%;overflow:hidden"></div></div></div>`);
-  const k=document.getElementById('cfg_ticket');k.addEventListener('input',TK.guardar);k.addEventListener('change',async e=>{TK.guardar();if(e.target.id==='tk_w'||e.target.id==='tk_sz'){try{await TK.generar();TK.preview()}catch(x){toast(x.message)}}});
+  const k=document.getElementById('cfg_ticket');k.addEventListener('input',TK.guardar);k.addEventListener('change',async e=>{TK.guardar();if(/^tk_(modo|tipo)$/.test(e.target.id))TK.pintar(true);if(e.target.id==='tk_w'||e.target.id==='tk_sz'){try{await TK.generar();TK.preview()}catch(x){toast(x.message)}}});
   document.getElementById('tk_file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{await TK.cargar(f);toast('Logo cargado');TK.pintar()}catch(x){toast(x.message)}});
+  document.getElementById('tk_buscar').onclick=TK.buscar;document.getElementById('tk_prueba').onclick=TK.prueba;if(window.sp&&sp.escpos)TK.buscar();
   document.getElementById('tk_quitar').onclick=()=>{TK.set({logo:{on:false,data:'',src:''}});save();TK.pintar()};MODS.push(TK.pintar);TK.pintar()};
 TK.init();
 </script>

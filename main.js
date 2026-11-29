@@ -11,7 +11,7 @@ const permite = (m, a) => !usr.habilitado() || usr.tiene(quien(), m, a);
 const esAdminSesion = () => !usr.habilitado() || !!(quien() && quien().rol === 'admin');   // el cifrado lo maneja solo un administrador
 const conSesion = () => !usr.habilitado() || !!quien();          // datos del equipo (rutas, empresas, panel): no se muestran antes de ingresar
 const autorizar = require('./permisos-datos');
-const costos = require('./permisos-costos');
+const costos = require('./permisos-costos'), horariosAjenos = require('./permisos-horarios');
 const sinCostos = { ok: false, err: 'Tu usuario no puede ver costos: la copia incluye costos de compra' };
 // Enlaces que el programa abre afuera (WhatsApp, correo, el panel y las novedades del proyecto). Nada más.
 const ENLACES = [/^mailto:/i, /^https:\/\/wa\.me\//i, /^https:\/\/api\.whatsapp\.com\//i, /^https:\/\/stockprojectapp\.vercel\.app(\/|$)/i, /^https:\/\/github\.com\/Titiconti\/(?!.*(\.\.|%2e))/i];
@@ -77,7 +77,7 @@ app.whenReady().then(() => {
   const marcar = () => { if (!usr.habilitado() || usr.faltanUsuarios()) return; if (!cfgS().usuariosActivos) principal.setConfig({ usuariosActivos: true }); if (!faltaClave) principal.marcarUsuarios(); marca = true; };
   if (usr.habilitado() && !usr.faltanUsuarios()) marcar();
   // Quien no ve costos, márgenes ni rentabilidad recibe los datos con los costos de compra en 0 (permisos-costos.js).
-  const paraUsuario = (q, s) => { if (!s || !usr.habilitado() || usr.veCostos(q)) return s; try { return JSON.stringify(costos.ocultar(JSON.parse(s))); } catch (x) { return ''; } };
+  const paraUsuario = (q, s) => { const sinH = !usr.tiene(q, 'horarios', 'editar'); if (!s || !usr.habilitado() || (usr.veCostos(q) && !sinH)) return s; try { let o = JSON.parse(s); if (!usr.veCostos(q)) o = costos.ocultar(o); if (sinH) o = horariosAjenos.ocultar(o, q); return JSON.stringify(o); } catch (x) { return ''; } };   // un empleado sin horarios.editar solo recibe su fila de Horarios (permisos-horarios.js)
   ipcMain.on('load', e => { try { e.returnValue = usr.habilitado() && !quien() ? '' : paraUsuario(quien(), store.load()) } catch (x) { e.returnValue = '' } });
   ipcMain.on('auth:estado', e => { e.returnValue = usr.llamar(tok, 'estado'); });
   ipcMain.handle('auth:call', (e, nombre, args) => {
@@ -93,6 +93,7 @@ app.whenReady().then(() => {
   if (!faltaClave) try { store.load(); } catch (x) {}   // inicializa la versión de los datos
   const avisarNube = r => { if (r && r.ok) { try { nube.avisar(); } catch (e) {} } return r; };   // despierta la sincronización rápida al guardar
   ipcMain.handle('save', (e, s, base) => { try { if (usr.habilitado()) { const q = quien(); if (!q) return { ok: false, auth: true, err: 'La sesión venció: volvé a ingresar' }; if (!usr.puedeEscribir(q)) return { ok: false, err: 'Tu usuario es de solo consulta' }; if (!usr.veCostos(q)) { try { s = JSON.stringify(costos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio costos en 0: vuelven los reales
+      if (!usr.tiene(q, 'horarios', 'editar')) { try { s = JSON.stringify(horariosAjenos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio su fila de horarios: vuelven los reales
       if (!usr.puedePrecios(q) && usr.cambiaPrecios(store.load(), s)) return { ok: false, err: 'Solo el gerente o el administrador pueden cambiar precios' }; return avisarNube(store.put(s, base, (prev, o) => autorizar(prev, o, (m, a) => usr.tiene(q, m, a)))); } return avisarNube(store.put(s, base)) } catch (x) { return { ok: false, err: String((x && x.message) || x) } } });
   ipcMain.on('version', e => { e.returnValue = store.rev(); });
   ipcMain.handle('tema:set', (e, t) => {
@@ -137,6 +138,10 @@ app.whenReady().then(() => {
       w.webContents.print({ silent: !!defaults().imprimirDirecto, printBackground: a4, ...(a4 ? { pageSize: 'A4', margins: { marginType: 'none' } } : {}) }, (ok, err) => { res({ ok, err }); w.destroy(); });
     });
   }));
+  // Impresión ESC/POS directa (térmicas): por la cola de Windows o por red local. Si falla, la pantalla ofrece imprimir por el driver.
+  const escpos = require('./impresion-escpos').crear(require('./impresion-escpos').reales(require('electron')));
+  ipcMain.handle('escpos:impresoras', () => permite('ventas', 'crear') ? escpos.impresoras() : { ok: false, err: 'Tu usuario no puede imprimir', lista: [] });
+  ipcMain.handle('escpos:imprimir', (e, p) => permite('ventas', 'crear') ? escpos.enviar(p) : { ok: false, err: 'Tu usuario no puede imprimir' });
   // Resumen de ventas en PDF: pide dónde guardarlo, lo genera y lo abre.
   ipcMain.handle('pdf', async (e, html, name) => {
     const r = await dialog.showSaveDialog(win, { title: 'Guardar resumen en PDF', defaultPath: path.join(opcionesStore.docsDir, String(name || 'Resumen.pdf')), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -277,12 +282,22 @@ app.whenReady().then(() => {
     if (r.resultados.length && win && !win.isDestroyed() && r.rev !== undefined) win.webContents.send('cobros:cambiados', { aplicados: r.aplicados, revision: r.resultados.filter(x => x.estado === 'revision').length, rev: r.rev, pays: r.pays, payid: r.payid, cobrosCel: r.cobrosCel });
     return r.resultados;
   };
-  // La cola de la PC trae los dos tipos de pedido: los cobros (tipo 'cobro') y los cambios de precio.
+  // Horarios pedidos desde el celular (turnos, francos, copiar semana): misma vía y misma autoridad; la PC valida como el programa y no pisa lo que cambió acá.
+  const aplicadorHorarios = require('./horarios-remoto')({ leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev() });
+  const aplicarHorarios = lista => {
+    let r; try { r = aplicadorHorarios(lista); } catch (x) { r = null; }
+    if (!r) return null;
+    r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'horario.celular', x.id.slice(0, 8) + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
+    if (r.resultados.length && win && !win.isDestroyed() && r.rev !== undefined) win.webContents.send('horarios:cambiados', { aplicados: r.aplicados, rev: r.rev, horarios: r.horarios, horariosCel: r.horariosCel });
+    return r.resultados;
+  };
+  // La cola de la PC trae tres tipos de pedido: cobros (tipo 'cobro'), horarios (tipo 'horario') y cambios de precio (sin tipo).
   const aplicarRemotos = lista => {
-    const esCobro = x => !!x && x.tipo === 'cobro', salida = [];
-    const p = lista.filter(x => !esCobro(x)), c = lista.filter(esCobro);
-    if (p.length) { const r = aplicarPrecios(p); if (r) salida.push(...r); }
-    if (c.length) { const r = aplicarCobros(c); if (r) salida.push(...r); }
+    const tipo = x => (x && x.tipo) || 'precio', salida = [];
+    for (const [t, f] of [['precio', aplicarPrecios], ['cobro', aplicarCobros], ['horario', aplicarHorarios]]) {
+      const l = lista.filter(x => tipo(x) === t); if (!l.length) continue;
+      const r = f(l); if (r) salida.push(...r);
+    }
     return salida.length ? salida : null;
   };
   const nube = require('./nube')({ aplicar: aplicarRemotos, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',

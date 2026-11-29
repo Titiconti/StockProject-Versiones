@@ -6,7 +6,7 @@ const assert = require('assert'), { web } = require('./helpers'), validar = requ
   const EMP = "AU.habilitado=true;AU.usuario={id:2,nombre:'Eli'};AU.permisos={ventas:['ver','crear'],caja:['crear'],reporte:['ver']}";
   const DUE = "AU.habilitado=true;AU.usuario={id:1,nombre:'Dueña'};AU.permisos={ventas:['ver','crear'],caja:['ver','editar'],reporte:['ver'],configuracion:['ver','editar']}";
   ev(`db.prods.length=0;db.sales.length=0;db.cajas=[];const x={id:db.nid++,name:'Pan',code:'',price:1000,cost:0,min:0,lots:[]};db.prods.push(x);addLot(x,'L',500,'');draw()`);
-  const vender = (pay, n = 1) => { ev(`cart={};cart[${db().prods[0].id}]=${n}`); w.__sinAutoRec = false; ev(`$('#pay').value=${JSON.stringify(pay)}`); click('#cobrar'); };
+  const vender = (pay, n = 1) => { ev(`cart={};cart[${db().prods[0].id}]=${n}`); ev(`$('#pay').value=${JSON.stringify(pay)}`); click('#cobrar'); };
   const verTodo = () => { ev('draw()'); tab('v'); const a = txt('#cjbar'); ev("$('#masmenu button[data-t=\"k\"]').click()"); return [a, txt('#k'), JSON.stringify(ev('AV.lista()')), ev('AC.lista?JSON.stringify(AC.lista()):""'), txt('#pn_ca') || ''].join(' | '); };
 
   // ---- Turno 1 (empleada): retira a mitad de turno SIN cerrar, vende, y cierra con faltante sin retirar al cerrar ----

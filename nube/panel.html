@@ -129,6 +129,11 @@ button.fila:hover{background:var(--tenue)}
 .tachado{text-decoration:line-through;color:var(--suave);font-weight:400}
 .nota{color:var(--suave);font-size:13px;margin:10px 4px 0}
 .enlace{background:none;border:0;padding:0 2px;min-height:44px;font-size:14px;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer}
+a.primario{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.hz-sel{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.hz-sel .campo{width:auto;flex:1;min-width:120px}
+.hz-cel{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 0;background:none;border:0;border-bottom:1px solid var(--linea);text-align:left;font-size:15px;color:inherit}
+.hz-cel b{font-weight:600}.hz-cel .t{color:var(--suave);text-align:right}.hz-hoy{color:var(--cobalto)}
+.hz-ed{padding:8px 0 12px}.hz-ed .par{display:flex;gap:8px;align-items:center;margin-top:8px}.hz-ed .par .campo{flex:1;min-width:0}.hz-ed label{font-size:13px;color:var(--suave);margin-top:10px;display:block}
 .cobro{padding:4px 0 12px}.cobro .campo{margin-top:8px}.cobro .edit .campo{width:150px;margin-top:0}.cobro .primario{margin-top:12px}.cobro .cobro-aviso{margin:8px 0 0;font-size:13px;color:var(--suave)}
 .edit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0 10px}.edit .campo{width:140px}.edit .primario{width:auto;padding:0 18px}
 .subt{font-size:14px;font-weight:600;color:var(--suave);margin:18px 4px 8px}
@@ -221,6 +226,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     <button type="button" data-s="ventas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Ventas</button>
     <button type="button" data-s="stock"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Stock</button>
     <button type="button" data-s="caja"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/></svg>Caja</button>
+    <button type="button" data-s="horarios"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Horarios</button>
     <button type="button" data-s="clientes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.9c1.6.8 2.7 2.4 3 5.1"/></svg>Clientes</button>
   </nav>
 </div>
@@ -700,8 +706,152 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     bloque('Saldos a favor', favor, 'Ningún cliente tiene saldo a favor.', 'ok', 'A favor');
   }
 
+  // ---------- Horarios (turnos y francos) ----------
+  // La planificación sale de la foto (esta semana y la siguiente). Cada cambio viaja como pedido con un opId propio y queda Pendiente hasta que la
+  // computadora del local lo aplica (y rechaza si la semana cambió allá). "Enviar" no pasa por la PC: arma el texto y abre WhatsApp desde acá.
+  var NOMDIA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  function hDn(f) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(f)); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5) : NaN; }
+  function hFd(n) { return new Date(n * 864e5).toISOString().slice(0, 10); }
+  function hMas(f, n) { return hFd(hDn(f) + n); }
+  function hCorto(f) { return +f.slice(8) + '/' + +f.slice(5, 7); }
+  function hDia(f) { return NOMDIA[(hDn(f) + 3) % 7] + ' ' + hCorto(f); }
+  function hCruza(t) { function m(s) { var x = /^(\d{1,2}):(\d{2})$/.exec(txt(s)); return x ? +x[1] * 60 + +x[2] : NaN; } return m(t[1]) <= m(t[0]); }
+  function hCel(c) { return !c ? '' : c.f ? 'Franco' : lista(c.t && c.t.map(function (t) { return { a: t[0], b: t[1], t: t }; })).map(function (x) { return x.a + '–' + x.b + (hCruza(x.t) ? ' (+1)' : ''); }).join(' · '); }
+  function hoyLocal() { var d = new Date(); return hFd(Math.floor((d.getTime() - d.getTimezoneOffset() * 6e4) / 864e5)); }
+  var hzSem = 0, hzModo = 'dia', hzEdit = null, hzAviso = '', hzEnvio = false, hzPara = '', hzCopia = false;
+  function hzDatos() { var H = foto() && foto().horarios; return H && Array.isArray(H.emp) && H.emp.length && Array.isArray(H.semanas) && H.semanas.length ? H : null; }
+  function hzPedidos() { return lista(datos && datos.pedidosHorario); }
+  function hzPendiente(lunes) { return hzPedidos().some(function (p) { return p.estado === 'pendiente' && p.lunes === lunes; }); }
+  function hzCelda(sem, e, f) { return ((sem.plan || {})[e] || {})[f] || null; }
+  // Texto para WhatsApp (el mismo formato que usa el programa de la PC).
+  function hzTexto(sem, H, para) {
+    var L = ['*Horarios del ' + hCorto(sem.lunes) + ' al ' + hCorto(hMas(sem.lunes, 6)) + '*'];
+    H.emp.filter(function (x) { return !para || String(x.id) === String(para); }).forEach(function (x) {
+      L.push('', '*' + x.nombre + '*');
+      for (var i = 0; i < 7; i++) { var f = hMas(sem.lunes, i), c = hzCelda(sem, x.id, f); L.push(hDia(f) + ': ' + (hCel(c) || '—') + (c && c.nota ? ' (' + c.nota + ')' : '')); }
+    });
+    return L.join('\n');
+  }
+  function hzImagen(sem, H, para) {
+    var E = H.emp.filter(function (x) { return !para || String(x.id) === String(para); }), W = 190, N = 170, Hh = 96, cv = document.createElement('canvas');
+    cv.width = N + W * 7; cv.height = 120 + (E.length + 1) * Hh;
+    var g = cv.getContext && cv.getContext('2d'); if (!g) return null;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#111'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle';
+    g.fillText('Horarios ' + hCorto(sem.lunes) + ' al ' + hCorto(hMas(sem.lunes, 6)), 20, 40); g.font = 'bold 24px sans-serif';
+    for (var i = 0; i < 7; i++) { g.fillStyle = '#e8edf7'; g.fillRect(N + i * W, 80, W - 4, Hh - 6); g.fillStyle = '#111'; g.fillText(hDia(hMas(sem.lunes, i)), N + i * W + 12, 80 + Hh / 2 - 3); }
+    E.forEach(function (x, r) {
+      var y = 80 + (r + 1) * Hh; g.fillStyle = '#111'; g.font = 'bold 26px sans-serif'; g.fillText(x.nombre.slice(0, 12), 10, y + Hh / 2 - 3);
+      for (var j = 0; j < 7; j++) {
+        var c = hzCelda(sem, x.id, hMas(sem.lunes, j)); g.fillStyle = c && c.f ? '#fde8c8' : c && c.t ? '#e3f5e8' : '#f3f4f6'; g.fillRect(N + j * W, y, W - 4, Hh - 6); g.fillStyle = '#111'; g.font = '22px sans-serif';
+        var l = c && c.f ? ['Franco'] : c && c.t ? c.t.map(function (t) { return t[0] + '-' + t[1] + (hCruza(t) ? '+1' : ''); }) : ['—'];
+        l.slice(0, 3).forEach(function (s, k) { g.fillText(s, N + j * W + 10, y + 16 + k * 26 + (3 - Math.min(3, l.length)) * 10); });
+      }
+    });
+    return cv;
+  }
+  function hzOpId(clave) {
+    var k = 'sp_hor_' + clave;
+    try { var g = sessionStorage.getItem(k); if (g) return g; var n = nuevoOpId(); sessionStorage.setItem(k, n); return n; } catch (e) { return nuevoOpId(); }
+  }
+  function hzOlvidar(clave) { try { sessionStorage.removeItem('sp_hor_' + clave); } catch (e) {} }
+  function hzEnviar(cuerpo, clave) {
+    if (hzEnvio) return; hzEnvio = true; hzAviso = ''; montar();
+    fetch('/api/horario', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (x) {
+        hzEnvio = false;
+        if ((x.s === 201 || x.s === 200) && x.j.pedido) {
+          hzEdit = null; hzCopia = false; hzOlvidar(clave);
+          hzAviso = x.j.repetido ? 'Ese cambio ya estaba enviado: no se aplica dos veces.' : 'Enviado. Queda Pendiente hasta que el local lo aplique (la computadora del negocio tiene que estar prendida).';
+          if (datos) datos.pedidosHorario = [x.j.pedido].concat(hzPedidos().filter(function (o) { return o.opId !== x.j.pedido.opId; }));
+          cargar();
+        } else if (x.s === 401) pedirClave('La sesión se cerró. Ingresá de nuevo.');
+        else hzAviso = (x.j && x.j.error) || 'No se pudo enviar el cambio. Probá de nuevo.';
+        montar();
+      }).catch(function () { hzEnvio = false; hzAviso = 'No se pudo conectar. No se envió nada confirmado: podés tocar de nuevo, no se aplica dos veces.'; montar(); });
+  }
+  function hzGuardar(sem, H) {
+    var s = hzEdit, e = H.emp.filter(function (x) { return x.id === s.e; })[0]; if (!e) return;
+    var t = []; [[s.a1, s.b1], [s.a2, s.b2]].forEach(function (p) { if (txt(p[0]).trim() || txt(p[1]).trim()) t.push([txt(p[0]).trim(), txt(p[1]).trim()]); });
+    if (!s.fr) {
+      for (var i = 0; i < t.length; i++) if (!/^\d{1,2}:\d{2}$/.test(t[i][0]) || !/^\d{1,2}:\d{2}$/.test(t[i][1]) || t[i][0] === t[i][1]) { hzAviso = 'Cargá entrada y salida distintas, con el formato 09:00.'; return montar(); }
+    }
+    var nuevo = s.fr ? { f: 1 } : t.length ? { t: t } : null, antes = hzCelda(sem, s.e, s.f);
+    var resumen = e.nombre + ', ' + hDia(s.f) + ': ' + (hCel(antes) || 'sin horario') + ' → ' + (hCel(nuevo) || (txt(s.nota).trim() ? 'solo nota' : 'sin horario'));
+    var clave = s.e + '_' + s.f;
+    hzEnviar({ opId: hzOpId(clave), op: 'celda', e: s.e, f: s.f, t: s.fr ? [] : t, fr: !!s.fr, nota: txt(s.nota).trim(), lunes: sem.lunes, vs: sem.h, resumen: resumen.slice(0, 160) }, clave);
+  }
+  function hzForm(sem, H, e, f) {
+    var s = hzEdit;
+    function inp(k, tipo) { var i = h('input', { class: 'campo', type: tipo || 'time', value: s[k] || '', 'aria-label': { a1: 'Entrada turno 1', b1: 'Salida turno 1', a2: 'Entrada turno 2', b2: 'Salida turno 2' }[k], oninput: function () { s[k] = i.value; } }); return i; }
+    var fr = h('input', { type: 'checkbox', onchange: function () { s.fr = fr.checked; } }); fr.checked = !!s.fr;
+    var nt = h('input', { class: 'campo', type: 'text', maxlength: '120', placeholder: 'Nota (opcional)', 'aria-label': 'Nota', value: s.nota || '', oninput: function () { s.nota = nt.value; } });
+    return h('div', { class: 'hz-ed' },
+      h('label', null, 'Turno 1 (entrada y salida)'), h('div', { class: 'par' }, inp('a1'), inp('b1')),
+      h('label', null, 'Turno 2 (opcional)'), h('div', { class: 'par' }, inp('a2'), inp('b2')),
+      h('label', { class: 'marca-chk' }, fr, 'Franco (día libre)'), nt,
+      hzAviso ? h('p', { class: 'cobro-aviso', role: 'status' }, hzAviso) : null,
+      h('button', { type: 'button', class: 'primario', disabled: hzEnvio, onclick: function () { hzGuardar(sem, H); } }, hzEnvio ? 'Enviando…' : 'Guardar cambio'),
+      h('button', { type: 'button', class: 'enlace', onclick: function () { s.fr = false; s.a1 = s.b1 = s.a2 = s.b2 = ''; s.nota = ''; hzGuardar(sem, H); } }, 'Dejar sin horario'),
+      h('button', { type: 'button', class: 'enlace', onclick: function () { hzEdit = null; hzAviso = ''; montar(); } }, 'Cancelar'));
+  }
+  function hzFila(sem, H, e, f, etiqueta) {
+    var c = hzCelda(sem, e.id, f), pend = hzPendiente(sem.lunes), abierto = hzEdit && hzEdit.e === e.id && hzEdit.f === f;
+    var texto = hCel(c) || '—', nota = c && c.nota ? ' ✎ ' + c.nota : '';
+    var b = h('button', { type: 'button', class: 'hz-cel', 'aria-label': 'Cambiar ' + e.nombre + ' ' + hDia(f), onclick: function () {
+      if (pend) { hzAviso = 'Hay un cambio de esta semana esperando al local: esperá a que lo aplique para seguir.'; return montar(); }
+      var t = c && c.t || []; hzAviso = '';
+      hzEdit = { e: e.id, f: f, fr: !!(c && c.f), a1: (t[0] || [])[0] || '', b1: (t[0] || [])[1] || '', a2: (t[1] || [])[0] || '', b2: (t[1] || [])[1] || '', nota: c && c.nota || '' }; montar(); } },
+      h('b', null, etiqueta), h('span', { class: 't' }, texto + nota));
+    return h('div', null, b, abierto ? hzForm(sem, H, e, f) : null);
+  }
+  function hzCopiar(sem, sem1, H) {
+    var hayDestino = H.emp.some(function (x) { for (var i = 0; i < 7; i++) if (hzCelda(sem1, x.id, hMas(sem1.lunes, i))) return true; return false; }), clave = 'copia_' + sem.lunes;
+    return h('button', { type: 'button', class: 'enlace', disabled: hzEnvio, onclick: function () {
+      if (hzPendiente(sem.lunes) || hzPendiente(sem1.lunes)) { hzAviso = 'Hay un cambio de horarios esperando al local: esperá a que lo aplique.'; return montar(); }
+      if (hayDestino && !hzCopia) { hzCopia = true; hzAviso = 'La semana siguiente ya tiene horarios: tocá otra vez para reemplazarlos.'; return montar(); }
+      hzEnviar({ opId: hzOpId(clave), op: 'copiar', lunes: sem.lunes, vs: sem.h, vd: sem1.h, reemplazar: hayDestino, resumen: 'Semana del ' + hCorto(sem.lunes) + ' copiada a la del ' + hCorto(sem1.lunes) }, clave); } },
+      hzCopia ? 'Tocá otra vez para reemplazar la semana siguiente' : 'Copiar esta semana a la siguiente');
+  }
+  function vistaHorarios(cont) {
+    if (!foto()) { cont.appendChild(sinDatos()); return; }
+    var H = hzDatos();
+    if (!H) { cont.appendChild(h('div', { class: 'tarj vacio-pag' }, h('b', null, 'Todavía no hay horarios cargados.'), 'Cargá a los empleados en Horarios, en la computadora del local. Si ya lo hiciste, el programa del local tiene que estar actualizado.')); return; }
+    var sem = H.semanas[Math.min(hzSem, H.semanas.length - 1)], hoy = hoyLocal();
+    cont.appendChild(h('div', { class: 'seg', role: 'group', 'aria-label': 'Semana' },
+      H.semanas.map(function (s, i) { return h('button', { type: 'button', 'aria-pressed': String(i === hzSem), class: i === hzSem ? 'on' : null, onclick: function () { hzSem = i; hzEdit = null; hzCopia = false; hzAviso = ''; montar(); } }, i === 0 ? 'Esta semana' : 'Siguiente'); })));
+    cont.appendChild(h('p', { class: 'nota' }, 'Del ' + hCorto(sem.lunes) + ' al ' + hCorto(hMas(sem.lunes, 6)) + ' · tocá un día para cambiarlo'));
+    cont.appendChild(h('div', { class: 'seg', role: 'group', 'aria-label': 'Vista' },
+      [['dia', 'Por día'], ['emp', 'Por empleado']].map(function (m) { return h('button', { type: 'button', 'aria-pressed': String(hzModo === m[0]), class: hzModo === m[0] ? 'on' : null, onclick: function () { hzModo = m[0]; hzEdit = null; montar(); } }, m[1]); })));
+    if (hzAviso && !hzEdit) cont.appendChild(h('p', { class: 'nota', role: 'status' }, hzAviso));
+    if (hzPendiente(sem.lunes)) cont.appendChild(h('p', { class: 'nota' }, 'Hay cambios de esta semana esperando que el local los aplique.'));
+    if (hzModo === 'dia') {
+      for (var i = 0; i < 7; i++) (function (f) {
+        cont.appendChild(h('div', { class: 'tarj' }, h('b', { class: f === hoy ? 'hz-hoy' : null }, hDia(f) + (f === hoy ? ' · hoy' : '')), H.emp.map(function (e) { return hzFila(sem, H, e, f, e.nombre); })));
+      })(hMas(sem.lunes, i));
+    } else {
+      H.emp.forEach(function (e) { cont.appendChild(h('div', { class: 'tarj' }, h('b', null, e.nombre), [0, 1, 2, 3, 4, 5, 6].map(function (i) { var f = hMas(sem.lunes, i); return hzFila(sem, H, e, f, hDia(f) + (f === hoy ? ' · hoy' : '')); }))); });
+    }
+    if (hzSem === 0 && H.semanas[1]) cont.appendChild(h('div', { class: 'tarj' }, hzCopiar(sem, H.semanas[1], H)));
+    // Enviar: texto para WhatsApp (sin pasar por la computadora) y, si el navegador lo permite, la imagen de la grilla.
+    var para = h('select', { class: 'campo', 'aria-label': 'Enviar los horarios de', onchange: function () { hzPara = para.value; montar(); } },
+      h('option', { value: '' }, 'Todos los empleados'), H.emp.map(function (e) { return h('option', { value: String(e.id), selected: String(e.id) === String(hzPara) }, e.nombre); }));
+    var puedeImg = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+    cont.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Enviar los horarios'), h('div', { class: 'hz-sel' }, para),
+      h('a', { class: 'primario', id: 'hz-wa', href: 'https://wa.me/?text=' + encodeURIComponent(hzTexto(sem, H, hzPara)), target: '_blank', rel: 'noopener' }, 'Enviar por WhatsApp'),
+      puedeImg ? h('button', { type: 'button', class: 'enlace', onclick: function () {
+        var cv = hzImagen(sem, H, hzPara); if (!cv) { hzAviso = 'No se pudo armar la imagen.'; return montar(); }
+        cv.toBlob(function (b) { if (!b) return; var f = new File([b], 'horarios-' + sem.lunes + '.png', { type: 'image/png' });
+          if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Horarios' }).catch(function () {}); else { hzAviso = 'Este navegador no puede compartir la imagen: usá el botón de WhatsApp.'; montar(); } }, 'image/png'); } }, 'Compartir imagen') : null));
+    var ped = hzPedidos();
+    if (ped.length) cont.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Cambios de horarios'), ped.slice(0, 8).map(function (p) {
+      var e = p.estado === 'aplicado' ? ['ok', 'Aplicado'] : p.estado === 'rechazado' ? ['mal', 'Rechazado'] : p.estado === 'vencido' ? ['mal', 'Sin respuesta del local'] : ['avi', 'Pendiente'];
+      return fila(txt(p.resumen), (p.estado === 'rechazado' && p.motivo ? txt(p.motivo) : p.estado === 'vencido' ? 'El local no respondió: no se cambió nada.' : p.estado === 'pendiente' ? 'Espera al local' : '') || null, eti(e[0], e[1]));
+    })));
+  }
+
   // ---------- Navegación ----------
-  var VISTAS = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, caja: vistaCaja, clientes: vistaClientes };
+  var VISTAS = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, caja: vistaCaja, horarios: vistaHorarios, clientes: vistaClientes };
   function montar(animar) {
     var v = $('vista');
     v.textContent = '';
