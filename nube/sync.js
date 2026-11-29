@@ -9,7 +9,7 @@ const FECHA_DIA = /^\d{4}-\d{2}-\d{2}$/, INST_OK = /^[A-Za-z0-9_-]{8,64}$/;
 const PRECIO_MAX = 1e7, CAMBIO_RATIO = 20, CAMBIOS_GUARDADOS = 30, CAMBIOS_PENDIENTES_MAX = 20;
 // Cobros de deudas pedidos desde el celular: el id lo genera el celular (opId) y repetirlo nunca crea otro cobro. Si la PC no lo toma en 3 días se muestra "vencido".
 const COBRO_MAX = 1e6, COBROS_PENDIENTES_MAX = 20, COBROS_VISIBLES = 40, COBRO_VENCE_DIAS = 3, MEDIOS_COBRO = ['Efectivo', 'Transferencia', 'Otro'], OPID_OK = /^[A-Za-z0-9_-]{16,64}$/;
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes'];
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios'], OBJETOS = ['negocio', 'horarios'];   // los demás son listas
 
 class ErrorHttp extends Error { constructor(estado, mensaje) { super(mensaje); this.estado = estado; } }
 
@@ -42,7 +42,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   // Foto entera de una versión nueva (con inst): se reparte en base + días y solo se escribe lo que cambió respecto de lo guardado.
   async function guardarFoto(c, foto, b) {
     const vistos = new Map(), stock = (Array.isArray(foto.stock) ? foto.stock : []).filter(esObjeto).map(p => ({ ...p, k: claveStock(p, vistos) }));
-    const base = { generado: foto.generado, negocio: foto.negocio, stock }; OTROS.slice(1).forEach(k => { base[k] = Array.isArray(foto[k]) ? foto[k] : []; });
+    const base = { generado: foto.generado, negocio: foto.negocio, stock }; OTROS.filter(k => k !== 'negocio').forEach(k => { base[k] = OBJETOS.includes(k) ? (esObjeto(foto[k]) ? foto[k] : {}) : Array.isArray(foto[k]) ? foto[k] : []; });
     const dias = ventasPorDia(foto.ventas || []), claves = [...new Set([...ventanaDias(), ...dias.keys()])];
     const viejos = await almacen.leerVarios([K.base(c.id), ...claves.map(d => K.vd(c.id, d))]), ops = [];
     const nuevaBase = gz(base); if (nuevaBase !== viejos[0]) ops.push([K.base(c.id), nuevaBase]);
@@ -58,7 +58,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     const dias = ventanaDias().reverse(), v = await almacen.leerVarios([K.base(c.id), ...dias.map(d => K.vd(c.id, d))]);
     if (!v[0]) return 'null';
     const base = desgz(v[0]), ventas = []; v.slice(1).forEach(t => { if (t) ventas.push(...desgz(t)); });
-    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes });
+    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes, ...(base.horarios ? { horarios: base.horarios } : {}) });
   }
 
   // { inst, n, generado, ventas[], stock[], stDel[], otros{} }: cambios desde el último envío confirmado. n es consecutivo por
@@ -70,7 +70,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     if (b.n <= c.ultOp) return { estado: 200, cuerpo: { ok: true, ultOp: c.ultOp, repetido: true } };
     const ventas = ventasPorDia(lista(b, 'ventas', 3000)), stock = lista(b, 'stock', 5000), stDel = lista(b, 'stDel', 5000), otros = b.otros === undefined ? {} : b.otros;
     if (!esObjeto(otros) || !stock.every(p => esObjeto(p) && typeof p.k === 'string' && p.k.length <= 300) || !stDel.every(k => typeof k === 'string')) throw new ErrorHttp(400, 'Cambios inválidos');
-    if (Object.keys(otros).some(k => !OTROS.includes(k) || (k === 'negocio' ? !esObjeto(otros[k]) : !Array.isArray(otros[k])))) throw new ErrorHttp(400, '"otros" inválido');
+    if (Object.keys(otros).some(k => !OTROS.includes(k) || (OBJETOS.includes(k) ? !esObjeto(otros[k]) : !Array.isArray(otros[k])))) throw new ErrorHttp(400, '"otros" inválido');
     const hayBase = stock.length || stDel.length || Object.keys(otros).length, dias = [...ventas.keys()], claves = [...(hayBase ? [K.base(c.id)] : []), ...dias.map(d => K.vd(c.id, d))];
     const leidos = claves.length ? await almacen.leerVarios(claves) : [], escribir = [];
     if (hayBase) {
@@ -96,7 +96,8 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   async function reescribirCola(c, precios) {
     const cobros = (await cobrosRecientes(c)).filter(x => x.estado === 'pendiente' && !vencido(x)).reverse()
       .map(x => ({ tipo: 'cobro', id: x.opId, opId: x.opId, cid: x.cid, monto: x.monto, medio: x.medio, nota: x.nota, saldoVisto: x.saldoVisto, quien: x.quien, cuando: x.cuando }));
-    await almacen.escribir(K.cola(c.tokenHash), JSON.stringify([...pendPrecios(precios || await leerLista(c.id)), ...cobros]));
+    const horarios = (await horariosRecientes(c)).filter(x => x.estado === 'pendiente' && !vencido(x)).reverse().map(({ opId, op, e, f, t, fr, nota, lunes, vs, vd, reemplazar, quien, cuando }) => ({ tipo: 'horario', id: opId, op, e, f, t, fr, nota, lunes, vs, vd, reemplazar, quien, cuando }));
+    await almacen.escribir(K.cola(c.tokenHash), JSON.stringify([...pendPrecios(precios || await leerLista(c.id)), ...cobros, ...horarios]));
   }
   async function guardarLista(c, lista) {
     while (lista.length > CAMBIOS_GUARDADOS) { const i = lista.findIndex(x => x.estado !== 'pendiente'); if (i < 0) break; lista.splice(i, 1); }
@@ -146,6 +147,71 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     await almacen.escribir(K.cobro(c.id, n), JSON.stringify(it)); await reescribirCola(c); await almacen.sumar(K.cmdv(c.id));
     return { cobro: publicoCobro(it), repetido: false };
   }
+  // ---------- Horarios desde el celular ----------
+  // Igual que los cobros: un pedido por clave (horn:<id> contador, hor:<id>:<n> pedido, hopid:<id>:<opId> = n), el opId lo genera el celular.
+  // La PC es la autoridad (valida igual que el programa y rechaza si la semana cambió en el local); acá solo se revisa que el pedido tenga sentido
+  // con la última foto (empleado y semana existentes, misma huella de la semana) para avisar enseguida.
+  const HORARIOS_PENDIENTES_MAX = 20, FECHA_OK = /^\d{4}-\d{2}-\d{2}$/;
+  async function horariosRecientes(c) {
+    const n = Number(await almacen.leer(K.hon(c.id))) || 0; if (!n) return [];
+    const t = await almacen.leerVarios(Array.from({ length: Math.min(n, COBROS_VISIBLES) }, (_, i) => K.hor(c.id, n - i)));
+    return t.map(x => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } }).filter(Boolean);
+  }
+  const publicoHorario = it => ({ opId: it.opId, op: it.op, resumen: it.resumen, lunes: it.lunes, cuando: it.cuando, estado: vencido(it) ? 'vencido' : it.estado, motivo: it.motivo || '', resuelto: it.resuelto || null });
+  const leerHorarios = async c => (await horariosRecientes(c)).map(publicoHorario);
+  async function horariosFoto(c) {
+    if (c.modo === 'dif') { const t = await almacen.leer(K.base(c.id)); return t ? desgz(t).horarios || {} : {}; }
+    return {};
+  }
+  async function crearHorario(c, b) {
+    const str = (x, max) => typeof x === 'string' && x.length <= max;
+    if (typeof b.opId !== 'string' || !OPID_OK.test(b.opId)) throw new ErrorHttp(400, 'Falta el identificador del pedido');
+    if (!['celda', 'copiar'].includes(b.op)) throw new ErrorHttp(400, 'Pedido desconocido');
+    if (!str(b.lunes, 10) || !FECHA_OK.test(b.lunes) || !str(b.vs, 16) || !b.vs) throw new ErrorHttp(400, 'Falta la semana');
+    if (!str(b.resumen, 160)) throw new ErrorHttp(400, 'Falta el resumen');
+    if (b.op === 'celda') {
+      if (!Number.isSafeInteger(b.e) || !str(b.f, 10) || !FECHA_OK.test(b.f)) throw new ErrorHttp(400, 'Falta el empleado o el día');
+      if (b.t !== undefined && (!Array.isArray(b.t) || b.t.length > 3 || !b.t.every(x => Array.isArray(x) && x.length === 2 && str(x[0], 5) && str(x[1], 5)))) throw new ErrorHttp(400, 'Los turnos no son válidos');
+      if (b.nota !== undefined && !str(b.nota, 120)) throw new ErrorHttp(400, 'La nota es demasiado larga');
+    } else if (!str(b.vd, 16) || !b.vd) throw new ErrorHttp(400, 'Falta la semana siguiente');
+    const guarda = K.hopid(c.id, b.opId); let n = Number(await almacen.leer(guarda)) || 0;
+    if (n) { const x = await almacen.leer(K.hor(c.id, n)); if (x) return { pedido: publicoHorario(JSON.parse(x)), repetido: true }; }
+    if (!n) {
+      const F = await horariosFoto(c), sem = (F.semanas || []).find(s => s.lunes === b.lunes);
+      if (!sem) throw new ErrorHttp(404, 'Esa semana no está en los datos del local (o el programa del local necesita actualizarse)');
+      if (sem.h !== b.vs) throw new ErrorHttp(409, 'La semana cambió en el local: actualizá y volvé a cargarlo');
+      let semanas = [b.lunes];
+      if (b.op === 'celda') {
+        if (!(F.emp || []).some(x => x.id === b.e)) throw new ErrorHttp(404, 'Ese empleado no está en la grilla del local');
+        const d = (Date.parse(b.f + 'T00:00:00Z') - Date.parse(b.lunes + 'T00:00:00Z')) / DIA_MS; if (!(d >= 0 && d <= 6)) throw new ErrorHttp(400, 'Ese día no es de esa semana');
+      } else {
+        const s2 = (F.semanas || [])[1]; if (!s2 || F.semanas[0].lunes !== b.lunes) throw new ErrorHttp(400, 'Solo se puede copiar la semana actual a la siguiente');
+        if (s2.h !== b.vd) throw new ErrorHttp(409, 'La semana siguiente cambió en el local: actualizá y volvé a cargarlo');
+        semanas = [b.lunes, s2.lunes];
+      }
+      const rec = (await horariosRecientes(c)).filter(x => x.estado === 'pendiente' && !vencido(x));
+      if (rec.some(x => (x.semanas || []).some(l => semanas.includes(l)))) throw new ErrorHttp(409, 'Ya hay un cambio de esa semana esperando al local: esperá a que lo aplique');
+      if (rec.length >= HORARIOS_PENDIENTES_MAX) throw new ErrorHttp(429, 'Hay demasiados cambios pendientes: esperá a que el local los aplique');
+      n = Number(await almacen.sumar(K.hon(c.id)));
+      if (!(await almacen.crearSiNo(guarda, String(n)))) { n = Number(await almacen.leer(guarda)); const x = await almacen.leer(K.hor(c.id, n)); if (x) return { pedido: publicoHorario(JSON.parse(x)), repetido: true }; }
+      b = { ...b, semanas };
+    }
+    const it = { opId: b.opId, op: b.op, e: b.e, f: b.f, t: b.t, fr: b.fr === true, nota: b.nota || '', lunes: b.lunes, vs: b.vs, vd: b.vd, reemplazar: b.reemplazar === true, resumen: b.resumen, semanas: b.semanas || [b.lunes], quien: 'dueño (celular)', cuando: iso(), estado: 'pendiente', motivo: '' };
+    await almacen.escribir(K.hor(c.id, n), JSON.stringify(it)); await reescribirCola(c); await almacen.sumar(K.cmdv(c.id));
+    return { pedido: publicoHorario(it), repetido: false };
+  }
+  async function ackHorarios(c, resultados) {
+    let cambiados = 0;
+    for (const r of resultados) {
+      if (!['aplicado', 'rechazado'].includes(r.estado)) throw new ErrorHttp(400, 'Resultado inválido');
+      const n = Number(await almacen.leer(K.hopid(c.id, r.id))) || 0, txt = n ? await almacen.leer(K.hor(c.id, n)) : null; if (!txt) continue;
+      const it = JSON.parse(txt); if (it.estado !== 'pendiente') continue;
+      it.estado = r.estado; it.motivo = typeof r.motivo === 'string' ? r.motivo.slice(0, 160) : ''; it.resuelto = iso();
+      await almacen.escribir(K.hor(c.id, n), JSON.stringify(it)); cambiados++;
+    }
+    if (cambiados) { await reescribirCola(c); await almacen.sumar(K.cmdv(c.id)); }
+    return cambiados;
+  }
   // La PC confirma: 'aplicado' (ya guardó el pago), 'rechazado' (con motivo) o 'revision' (hay que mirarlo en el local). Idempotente.
   async function ackCobros(c, resultados) {
     let cambiados = 0;
@@ -185,7 +251,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   const leerCambios = async c => publicos(await leerLista(c.id));
   // Cola de la PC: null = no hay cola todavía (comercio anterior a esta función).
   // Un cobro que la PC no tomó en 3 días ya no se le ofrece (la cola solo se reescribe cuando hay novedades, así que se filtra al leer).
-  const pendientes = async hash => { const t = await almacen.leer(K.cola(hash)); try { return t === null ? null : JSON.parse(t).filter(x => x.tipo !== 'cobro' || ahora() - Date.parse(x.cuando) <= COBRO_VENCE_DIAS * DIA_MS); } catch (e) { return []; } };
+  const pendientes = async hash => { const t = await almacen.leer(K.cola(hash)); try { return t === null ? null : JSON.parse(t).filter(x => (x.tipo !== 'cobro' && x.tipo !== 'horario') || ahora() - Date.parse(x.cuando) <= COBRO_VENCE_DIAS * DIA_MS); } catch (e) { return []; } };
   const iniciarCola = c => almacen.crearSiNo(K.cola(c.tokenHash), '[]');
   // La PC confirma lo que aplicó o rechazó. Idempotente: lo que ya no está pendiente no se toca.
   async function ackCambios(c, resultados) {
@@ -193,7 +259,8 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     const lista = await leerLista(c.id); let cambiados = 0;
     for (const r of resultados) if (!esObjeto(r) || typeof r.id !== 'string' || typeof r.estado !== 'string') throw new ErrorHttp(400, 'Resultado inválido');
     cambiados += await ackCobros(c, resultados.filter(r => r.tipo === 'cobro'));
-    for (const r of resultados.filter(r => r.tipo !== 'cobro')) {
+    cambiados += await ackHorarios(c, resultados.filter(r => r.tipo === 'horario'));
+    for (const r of resultados.filter(r => r.tipo !== 'cobro' && r.tipo !== 'horario')) {
       if (!['aplicado', 'rechazado'].includes(r.estado)) throw new ErrorHttp(400, 'Resultado inválido');
       const it = lista.find(x => x.id === r.id && x.estado === 'pendiente'); if (!it) continue;
       it.estado = r.estado; it.motivo = typeof r.motivo === 'string' ? r.motivo.slice(0, 120) : ''; it.resuelto = iso(); cambiados++;
@@ -201,6 +268,6 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     if (cambiados) await guardarLista(c, lista);
     return { ok: true, cambiados };
   }
-  return { guardarFoto, leerFoto, aplicarOps, crearCambio, crearCobro, leerCobros, leerCambios, pendientes, iniciarCola, ackCambios };
+  return { guardarFoto, leerFoto, aplicarOps, crearCambio, crearCobro, leerCobros, crearHorario, leerHorarios, leerCambios, pendientes, iniciarCola, ackCambios };
 }
 module.exports = { crear, ErrorHttp, CAMPOS_ESTADO, estadoDe, conEstado, ventasPorDia, esObjeto };

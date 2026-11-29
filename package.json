@@ -30,6 +30,7 @@
       "impresion-escpos.js",
       "precios-remoto.js",
       "cobros-remoto.js",
+      "horarios-remoto.js",
       "usuarios.js",
       "empresas.js",
       "monedas.js",
