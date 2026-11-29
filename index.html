@@ -316,7 +316,7 @@ function promoDisp(p){const d=(p.comp||[]).map(x=>{const c=db.prods.find(y=>y.id
 const vtoOn=()=>typeof PX==='undefined'||PX.on('vencimientos');
 function sell(p,n){if(p.tipo==='promo')return(p.comp||[]).map(x=>{const c=db.prods.find(y=>y.id===x.id);return c?{pid:c.id,q:x.q*n,lots:sell(c,x.q*n)}:null}).filter(Boolean);if(p.tipo==='tamano'){const e=envaseDe(p);return e?sell(e,n):[]}const used=[];p.lots.filter(l=>!l.exp||l.exp>=T()).sort((a,b)=>(a.exp||'9')>(b.exp||'9')?1:-1).forEach(l=>{const u=Math.min(l.qty,n);l.qty-=u;n-=u;if(u>0)used.push({n:l.n,exp:l.exp,qty:u})});p.lots=p.lots.filter(l=>l.qty>0);return used}
 function restore(p,used,qty){if(p.tipo==='promo'){(used||[]).forEach(u=>{const c=db.prods.find(y=>y.id===u.pid);if(c)restore(c,u.lots,u.q)});return}if(p.tipo==='tamano'){const e=envaseDe(p);if(e&&used&&used.length)restore(e,used,qty);return}(used||[{n:'Anulación',exp:'',qty}]).forEach(u=>{const l=p.lots.find(x=>x.n===u.n&&x.exp===u.exp);if(l)l.qty+=u.qty;else p.lots.push({id:db.lid++,n:u.n,qty:u.qty,exp:u.exp})})}
-let prodMas=0;const prodList=q=>{const a=db.prods.filter(p=>(p.name+(p.code||'')+(p.cat||'')).toLowerCase().includes(q)&&!(p.balde>0&&!(p.price>0))&&!(!(p.price>0)&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id)));   // un gusto sin precio por kg no se vende suelto: sale por los tamaños
+let prodMas=0;const prodList=q=>{const a=db.prods.filter(p=>(p.name+(p.code||'')+(p.cat||'')).toLowerCase().includes(q)&&!(typeof HL!=='undefined'&&HL.fuera(p))&&!(p.balde>0&&!(p.price>0))&&!(!(p.price>0)&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id)));   // un gusto sin precio por kg no se vende suelto: sale por los tamaños
 prodMas=a.length>60?a.length:0;return a.slice(0,60)};
 function drawProds(){drawProds0();if(prodMas)$('#prods').insertAdjacentHTML('beforeend','<p class="mu" style="grid-column:1/-1">Se muestran 60 de '+prodMas+' productos. Escribí en el buscador para encontrar el que necesitás.</p>')}
 function drawProds0(){const q=$('#q').value.toLowerCase();
@@ -397,7 +397,7 @@ function buildA4(s,sh,d){return `<div class='a4'><div class='top'><div>${TK.logo
 function doPrint(h){const a4=db.shop.w==='a4';if(window.sp&&sp.print){const css=a4?a4css+'body{margin:0;padding:15mm}@page{margin:0}':'body{margin:0;width:'+(db.shop.w||72)+'mm;color:#000;font:12px/1.35 monospace}.r{display:flex;justify-content:space-between;gap:8px}hr{border:0;border-top:1px dashed #000;margin:6px 0}@page{margin:4mm}';
 sp.print('<!DOCTYPE html><html><head><meta charset=utf-8><style>'+css+'</style></head><body>'+h+'</body></html>',{a4}).then(r=>{if(r&&!r.ok&&r.err&&!/cancel/i.test(r.err))toast('No se pudo imprimir: '+r.err)}).catch(()=>toast('No se pudo imprimir'));return}
 $('#pgs').textContent=a4?'@page{size:A4;margin:15mm}':'';$('#tk').style.width=a4?'180mm':(db.shop.w||72)+'mm';$('#tk').innerHTML=h;setTimeout(()=>{try{window.print()}catch(e){toast('No se pudo abrir la impresión')}},60)}
-let invMas=0;const invList=()=>{const q=norm($('#iq').value||''),a=db.prods.filter(p=>p.tipo!=='tamano'&&p.tipo!=='promo'&&(!q||norm(p.name+' '+(p.code||'')+' '+(p.cat||'')).includes(q)));invMas=a.length>100?a.length:0;return a.slice(0,100)};
+let invMas=0;const invList=()=>{const q=norm($('#iq').value||''),a=db.prods.filter(p=>p.tipo!=='tamano'&&p.tipo!=='promo'&&!(typeof HL!=='undefined'&&HL.fuera(p))&&(!q||norm(p.name+' '+(p.code||'')+' '+(p.cat||'')).includes(q)));invMas=a.length>100?a.length:0;return a.slice(0,100)};
 function drawInv(){drawInv0();if(invMas)$('#inv').insertAdjacentHTML('beforeend','<tr><td colspan="9" class="mu">Se muestran 100 de '+invMas+' productos. Usá el buscador para ver el resto.</td></tr>')}
 function drawInv0(){$('#inv').innerHTML=invList().map(p=>{const t=tot(p),ex=p.lots.map(l=>l.exp).filter(Boolean).sort()[0];
 let c=['','OK'];if(t<=0)c=['out','Sin stock'];else if(p.lots.some(l=>st(l)[1]==='Vencido'))c=['out','Lote vencido'];else if(avail(p)<=p.min)c=['low','Stock bajo'];else if(ex&&ex<=plus(30))c=['low','Por vencer'];
@@ -411,7 +411,7 @@ $('#fx').onclick=clr;
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function addLot(p,n,q,x){const l=p.lots.find(z=>z.n===n&&z.exp===x);if(l)l.qty+=q;else p.lots.push({id:db.lid++,n,qty:q,exp:x})}
 function pick(p,inv){editId=p.id;back=!!inv;if(typeof PX!=='undefined')PX.llenarForm(p);fn.value=p.name;fc.value=p.code||'';fp.value=p.price;fk.value=VC?p.cost||'':'';fm.value=esPeso(p)&&p.min?PX.coma(p.min/1000,3):p.min;if(esPeso(p)&&p.min>0&&p.min<50)toast('¿El mínimo era en kg? Revisalo: hoy está en '+p.min+' g');fs.value='';fl.value='';fv.value='';ft.textContent='Agregar stock a: '+p.name+' (stock actual: '+fq(p,tot(p))+')';sg.classList.add('hide');fs.focus()}
-function sugg(){if(editId)return sg.classList.add('hide');const q=norm(fn.value.trim());const m=q?db.prods.filter(p=>norm(p.name).includes(q)||norm(p.code||'').includes(q)).slice(0,6):[];
+function sugg(){if(editId)return sg.classList.add('hide');const q=norm(fn.value.trim());const m=q?db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,6):[];
 sg.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Stock ${fq(p,tot(p))} · ${fmt(p.price)} · clic para sumar stock</span></div>`).join('');sg.classList.toggle('hide',!m.length)}
 fn.oninput=sugg;fn.onfocus=sugg;fn.onblur=()=>setTimeout(()=>sg.classList.add('hide'),150);
 fn.onkeydown=e=>{if(e.key==='Enter'&&!sg.classList.contains('hide')){e.preventDefault();pick(db.prods.find(p=>p.id==sg.firstChild.dataset.s))}};
@@ -608,7 +608,7 @@ function sellBaja(p,n){if(!bajaVto())return sell(p,n);const used=[];p.lots.slice
 const bajaQuien=()=>AU.habilitado&&AU.usuario?(AU.usuario.nombre||AU.usuario.user):'Sin usuario';
 let eDraft=[],epId=null,eBusy=false;
 const epProd=()=>db.prods.find(x=>x.id===epId)||db.prods.find(x=>norm($('#ep').value.trim())&&norm(x.name)===norm($('#ep').value.trim()));
-function eSugg(){const q=norm($('#ep').value.trim()),g=$('#esg'),m=q?db.prods.filter(p=>norm(p.name).includes(q)||norm(p.code||'').includes(q)).slice(0,8):[];
+function eSugg(){const q=norm($('#ep').value.trim()),g=$('#esg'),m=q?db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
 g.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Disponible ${fq(p,bajaDisp(p))}${tot(p)>avail(p)?' · vencido '+fq(p,tot(p)-avail(p)):''}</span></div>`).join('');g.classList.toggle('hide',!m.length)}
 function ePick(p){epId=p.id;$('#ep').value=p.name;$('#esg').classList.add('hide');$('#eq').focus()}
 $('#ep').oninput=()=>{epId=null;eSugg()};$('#ep').onfocus=eSugg;$('#ep').onblur=()=>setTimeout(()=>$('#esg').classList.add('hide'),150);
@@ -1516,7 +1516,7 @@ $('#fg').closest('.form').insertAdjacentHTML('afterend',`<details class="dt" id=
 PX.vis=()=>{$$('#pxo [data-cap]').forEach(x=>{const c=x.dataset.cap;x.classList.toggle('hide',c==='control'?!(PX.on('series')||PX.on('variantes')):!PX.on(c));if(x.tagName==='OPTION'){x.hidden=!PX.on(c);x.disabled=!PX.on(c)}});
   {const rb=PX.rubro();if(rb){fn.placeholder='Ej.: '+rb.ej;$('#px_cat').placeholder=rb.cats[0]?'Ej.: '+rb.cats[0]:'Opcional'}
   }
-  $('#px_cats').innerHTML=[...new Set([...db.prods.map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  $('#px_cats').innerHTML=[...new Set([...db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
   const u=$('#px_u').value,c=$('#px_ctl').value,lq=fs.previousElementSibling,ll=fl.previousElementSibling;
   if(lq)lq.textContent=c==='variantes'?'Cantidad (se carga en cada variante)':u==='kg'?($('#px_bal').value>0?'Cantidad a ingresar (baldes)':'Cantidad a ingresar (kg)'):'Cantidad a ingresar';if(ll)ll.textContent=c==='serie'?'N.º de serie (uno por unidad, separados por coma)':'N.º de lote (opcional)';
   fs.disabled=c==='variantes';fp.disabled=!!editId&&typeof HL!=='undefined'&&!HL.puedePrecios();{const g=u==='kg'&&$('#px_bal').value>0;$('#px_u').querySelector('option[value=kg]').textContent=g?'Balde (se cuenta en baldes)':'Peso (precio por kg)';fp.previousElementSibling.textContent=g?'Precio ('+MON+')':u==='kg'?'Precio por kg ('+MON+')':'Precio de venta ('+MON+')'}
@@ -1616,7 +1616,7 @@ RB.PERFILES={
   petshop:{n:'Pet shop',d:'Alimento suelto o en bolsa, accesorios e higiene para mascotas.',tipo:'minorista',caps:{peso:true,vencimientos:true},pregs:['pe_peso','pe_vto','stock'],cats:['Alimento para perros','Alimento para gatos','Accesorios','Higiene','Farmacia veterinaria'],ej:'Alimento adulto 15 kg'},
   dietetica:{n:'Dietética',d:'Frutos secos, harinas, semillas y suplementos, muchos por peso.',tipo:'minorista',caps:{peso:true,unidadPorDefecto:'kg',vencimientos:true},pregs:['d_unidad','d_vto','d_merma','stock'],cats:['Frutos secos','Harinas','Semillas','Legumbres','Suplementos','Sin TACC'],motivos:['Merma por fraccionado'],ej:'Almendras'},
   perfumeria:{n:'Perfumería',d:'Fragancias, maquillaje y cuidado personal.',tipo:'minorista',caps:{vencimientos:true},pregs:['pf_vto','pf_var','stock'],cats:['Fragancias','Maquillaje','Cuidado de la piel','Cabello','Higiene'],ej:'Esmalte de uñas'},
-  heladeria:{n:'Heladería',d:'Gustos por balde, tamaños de precio fijo (cucurucho, ¼, ½, 1 kg) envases con stock y conteo de baldes en Inventario.',tipo:'minorista',caps:{peso:true,heladeria:true},pregs:['stock'],cats:['Helado','Tamaños','Envases','Paletas y otros','Insumos'],motivos:['Derretido'],ej:'Dulce de leche'},
+  heladeria:{n:'Heladería',d:'Gustos por balde, tamaños de precio fijo (cucurucho, ¼, ½, 1 kg) envases con stock y conteo de baldes en Inventario.',tipo:'minorista',caps:{peso:true,heladeria:true},pregs:['stock'],cats:['Helado','Envases','Paletas y otros','Insumos'],motivos:['Derretido'],ej:'Dulce de leche'},
   otro:{n:'Otro comercio',d:'Elegí vos qué funciones querés tener disponibles.',tipo:'otro',caps:{},pregs:['o_peso','o_vto','stock'],cats:[],ej:'Producto'}
 };
 // Rubro equivalente para negocios que contestaron la encuesta anterior (por tipo de comercio).
@@ -2075,7 +2075,7 @@ $('#me_t').onclick=e=>{const b=e.target.closest('[data-me]');if(b)ME.verTab(b.da
 ME.prov=()=>[...new Set([...db.orders.map(o=>o.supplier),...(db.recepciones||[]).map(r=>r.prov),...db.fin.pagar.map(g=>g.prov)].filter(Boolean))].sort();
 ME.sumar=p=>{if(!p)return;{const a=document.activeElement;if(a&&a.closest&&a.closest('#me_l'))a.blur()}if(esPadre(p))return toast('Elegí la variante (talle, color…) desde Inventario');let it=ME.items.find(x=>x.id===p.id);
   if(it)it.q+=esPeso(p)?1000:1;else ME.items.push(it={id:p.id,q:esPeso(p)?1000:1,c:p.cost||0,exp:'',ser:''});ME.draw();const f=$(`#me_l [data-q="${p.id}"]`);if(f){f.focus();f.select()}};
-ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
+ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
   g.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Stock ${fq(p,tot(p))}</span></div>`).join('');g.classList.toggle('hide',!m.length)};
 $('#me_q').oninput=ME.sugg;$('#me_q').onblur=()=>setTimeout(()=>$('#me_sg').classList.add('hide'),150);
 $('#me_q').onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const v=$('#me_q').value.trim().toLowerCase(),p=db.prods.find(x=>String(x.code||'').toLowerCase()===v)||(()=>{const f=$('#me_sg').firstChild;return f&&!$('#me_sg').classList.contains('hide')?db.prods.find(x=>x.id==f.dataset.s):null})();
@@ -2142,12 +2142,23 @@ HL.cfg=()=>db.cfg.hel||{};
 HL.esGusto=p=>!!p&&p.unidad==='kg'&&p.balde>0;
 HL.gustos=()=>db.prods.filter(HL.esGusto);
 HL.tamanos=()=>db.prods.filter(p=>p.tipo==='tamano');
+// Lo propio de la heladería (tamaños de precio fijo, gustos por balde y los envases vinculados a un tamaño) solo se ve en los rubros que la usan.
+// En otro rubro (por ejemplo, quedó de una prueba anterior) se oculta mientras esté vacío; con precio, stock o ventas se deja visible para no perder nada.
+HL.envaseDeTamano=p=>p.cat==='Envases'&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id);
+HL.propio=p=>!!p&&(p.tipo==='tamano'||HL.esGusto(p)||HL.envaseDeTamano(p));
+HL._vend=null;HL.vendido=id=>{if(!HL._vend||HL._vend.db!==db||HL._vend.n!==db.sales.length){const s=new Set();db.sales.forEach(v=>(v.items||[]).forEach(i=>s.add(i.id)));HL._vend={db,n:db.sales.length,s}}return HL._vend.s.has(id)};
+HL.usado=p=>p.price>0||tot(p)>0||HL.vendido(p.id);
+HL.fuera=p=>!HL.on()&&HL.propio(p)&&!HL.usado(p);
+HL.visibles=()=>db.prods.filter(p=>!HL.fuera(p));
 // Solo administrador y gerente cambian precios (lo vuelve a controlar el proceso principal en usuarios.js).
 HL.puedePrecios=()=>!AU.habilitado||!HL.on()||(['admin','gerente'].includes((AU.usuario||{}).rol)&&can('productos','editar'));
 HL.puedeStock=()=>can('productos','editar');
 HL.baldes=p=>tot(p)/1000;
 // Datos de la v5.7.0 (`balde` = kg por balde y stock en gramos) pasan una sola vez a baldes sin perder la cantidad. Idempotente: con `balde:1` no hace nada.
-HL.migrar=()=>{(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
+// Ya no existe la categoría "Tamaños": los tamaños (cucurucho, 1/4, 1/2, 1 kg) pasan a la categoría de los helados, con su precio, envase y ventas intactos. Idempotente.
+HL.catHelados=()=>{const g=(db.prods||[]).find(p=>HL.esGusto(p)&&p.cat);return g?g.cat:'Helado'};
+HL.migrarCat=()=>{(db.prods||[]).forEach(p=>{if(p.tipo==='tamano'&&p.cat==='Tamaños')p.cat=HL.catHelados()})};
+HL.migrar=()=>{HL.migrarCat();(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
 // Se muestra redondeado al medio balde (0,5 · 1 · 1,5); los gramos reales siguen guardados.
 HL.fmtB=b=>{const r=Math.round(b*4)/4;return r===0&&b>0?'menos de 0,25':PX.coma(r,2)};
 HL.pedir=p=>HL.baldes(p)<(HL.cfg().pedir||1);
@@ -2170,7 +2181,7 @@ HL.ajustar=(id,baldes)=>{const p=db.prods.find(x=>x.id===id),b=PX.num(baldes);if
 // ---------- Tamaños de precio fijo ----------
 HL.nuevoTamano=(nombre,precio)=>{nombre=String(nombre||'').trim().slice(0,60);precio=precio===''||precio==null?0:PX.num(precio);
   if(!nombre)return{err:'Escribí el nombre del tamaño'};if(db.prods.some(p=>norm(p.name)===norm(nombre)))return{err:'Ese nombre ya existe'};if(!(precio>=0))return{err:'Precio inválido'};
-  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:'Tamaños',lots:[]};db.prods.push(p);save();return{ok:true,p}};
+  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:HL.catHelados(),lots:[]};db.prods.push(p);save();return{ok:true,p}};
 // Nombres de ejemplo (sin precio: lo carga el gerente). No pisa los que ya existen.
 // Cada tamaño se vincula a un envase (producto común en unidades, stock 0): al vender 1 tamaño se descuenta 1 envase (envaseDe, sell y restore del núcleo).
 HL.EJ=[['Cucurucho','Cucurucho (envase)'],['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg']];
@@ -2467,7 +2478,7 @@ $('#hz_em').onclick=e=>{const b=e.target.closest('[data-quitar]');if(b&&armed('h
 // El proveedor de un producto es el de su último pedido (igual que en Reposición). Requiere permiso de editar y eliminar productos (no cajeros).
 const PM={st:{pct:'',alc:'todos',val:'',vista:null},MIN:-90,MAX:500};
 PM.redondear=(v,orig)=>Number.isInteger(orig)?Math.round(v):Math.round(v*100)/100;
-PM.cats=()=>[...new Set(db.prods.map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
+PM.cats=()=>[...new Set(db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
 PM.provs=()=>[...new Set(RP.prov().values())].sort();
 // Calcula sin modificar nada. Devuelve {err} o {pct,items:[{id,name,antes,despues}],omitidos}.
 PM.calc=(pct,alc,val)=>{pct=typeof pct==='number'?pct:UT.num(pct);

@@ -32,7 +32,7 @@ $('#me_t').onclick=e=>{const b=e.target.closest('[data-me]');if(b)ME.verTab(b.da
 ME.prov=()=>[...new Set([...db.orders.map(o=>o.supplier),...(db.recepciones||[]).map(r=>r.prov),...db.fin.pagar.map(g=>g.prov)].filter(Boolean))].sort();
 ME.sumar=p=>{if(!p)return;{const a=document.activeElement;if(a&&a.closest&&a.closest('#me_l'))a.blur()}if(esPadre(p))return toast('Elegí la variante (talle, color…) desde Inventario');let it=ME.items.find(x=>x.id===p.id);
   if(it)it.q+=esPeso(p)?1000:1;else ME.items.push(it={id:p.id,q:esPeso(p)?1000:1,c:p.cost||0,exp:'',ser:''});ME.draw();const f=$(`#me_l [data-q="${p.id}"]`);if(f){f.focus();f.select()}};
-ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
+ME.sugg=()=>{const q=norm($('#me_q').value.trim()),g=$('#me_sg'),m=q?db.prods.filter(p=>!esPadre(p)&&!(typeof HL!=='undefined'&&HL.fuera(p))&&(norm(p.name).includes(q)||norm(p.code||'').includes(q))).slice(0,8):[];
   g.innerHTML=m.map(p=>`<div data-s='${p.id}'><b>${esc(p.name)}</b> <span class='mu'>· Stock ${fq(p,tot(p))}</span></div>`).join('');g.classList.toggle('hide',!m.length)};
 $('#me_q').oninput=ME.sugg;$('#me_q').onblur=()=>setTimeout(()=>$('#me_sg').classList.add('hide'),150);
 $('#me_q').onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const v=$('#me_q').value.trim().toLowerCase(),p=db.prods.find(x=>String(x.code||'').toLowerCase()===v)||(()=>{const f=$('#me_sg').firstChild;return f&&!$('#me_sg').classList.contains('hide')?db.prods.find(x=>x.id==f.dataset.s):null})();
