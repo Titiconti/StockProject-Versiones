@@ -76,17 +76,21 @@ if(FA.ok()){
   $('#masmenu').insertAdjacentHTML('beforeend','<button data-t="cpb">Comprobantes</button>');
   {const b=$('#masmenu button[data-t="cpb"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='cpb'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
   MODT.cpb='ventas';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.cpb='Comprobantes';
+  FA.tagEst={emitida:'<span class="tag">Emitida</span>',pendiente:'<span class="tag low">Pendiente</span>',error:'<span class="tag out">Con error</span>'};
+  FA.fechaHora=d=>new Date(d).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
+  FA.filaF=s=>{const st=FA.estadoDe(s),det=st==='emitida'?esc(FA.nombre(s.fe))+' · CAE '+esc(s.fe.cae)+(FA.requiereNC(s)?' <span class="tag out">Requiere nota de crédito</span>':''):st==='error'?esc(s.fe.err||'ARCA rechazó el comprobante'):(FA.vencida(s)?'<b style="color:var(--bad)">Plazo vencido</b> · ':'')+(s.fp?(s.fp.cuando==='al_cierre'?'Se factura al cierre del día':'Hasta el '+new Date(s.fp.limite).toLocaleDateString('es-AR')):'Sin conexión con ARCA: se reintenta sola'),
+      acc=st==='error'?`<button class="btn sec" data-fcr="${s.id}">Reintentar</button>`:st==='pendiente'?`<button class="btn sec" data-fcf="${s.id}">Facturar</button>`:(FA.requiereNC(s)?`<button class="btn sec" data-fcq="${s.id}">Emitir nota de crédito</button>`:'');
+    return {d:s.date,h:`<tr><td>${FA.fechaHora(s.date)}</td><td>N.º ${String(s.id).padStart(6,'0')}</td><td>${esc(FA.medioDe(s))}</td><td>${fmt(s.total)}</td><td>${FA.tagEst[st]||''}</td><td style="white-space:normal">${det}</td><td>${acc}</td></tr>`}};
   FA.tabla=()=>{const d=$('#fc_d').value,h=$('#fc_h').value,m=$('#fc_m').value,e=$('#fc_e').value;
-    const L=db.sales.filter(s=>(FA.estadoDe(s)||FA.requiereNC(s))&&(!d||UT.dk(s.date)>=d)&&(!h||UT.dk(s.date)<=h)&&(!m||FA.medioDe(s)===m)&&(!e||(e==='nc'?FA.requiereNC(s):FA.estadoDe(s)===e))).sort((a,b)=>b.id-a.id);
-    const tag={emitida:'<span class="tag">Emitida</span>',pendiente:'<span class="tag low">Pendiente</span>',error:'<span class="tag out">Con error</span>'};
-    $('#fc_s').textContent=`${L.length} ${L.length===1?'comprobante':'comprobantes'}${L.length>200?' · se muestran los 200 más recientes':''}`;
-    $('#fc_l').innerHTML=L.slice(0,200).map(s=>{const st=FA.estadoDe(s),det=st==='emitida'?esc(FA.nombre(s.fe))+' · CAE '+esc(s.fe.cae)+(FA.requiereNC(s)?' <span class="tag out">Requiere nota de crédito</span>':''):st==='error'?esc(s.fe.err||'ARCA rechazó el comprobante'):(FA.vencida(s)?'<b style="color:var(--bad)">Plazo vencido</b> · ':'')+(s.fp?(s.fp.cuando==='al_cierre'?'Se factura al cierre del día':'Hasta el '+new Date(s.fp.limite).toLocaleDateString('es-AR')):'Sin conexión con ARCA: se reintenta sola');
-      return `<tr><td>${new Date(s.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>N.º ${String(s.id).padStart(6,'0')}</td><td>${esc(FA.medioDe(s))}</td><td>${fmt(s.total)}</td><td>${tag[st]||''}</td><td style="white-space:normal">${det}</td><td>${st==='error'?`<button class="btn sec" data-fcr="${s.id}">Reintentar</button>`:st==='pendiente'?`<button class="btn sec" data-fcf="${s.id}">Facturar</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No hay comprobantes con estos filtros.</td></tr>'};
+    const L=db.sales.filter(s=>(FA.estadoDe(s)||FA.requiereNC(s))&&(!d||UT.dk(s.date)>=d)&&(!h||UT.dk(s.date)<=h)&&(!m||FA.medioDe(s)===m)&&(!e||(e==='nc'?FA.requiereNC(s):FA.estadoDe(s)===e))).map(FA.filaF);
+    const R=[...L,...(e==='nc'||!FA.ncFilas?[]:FA.ncFilas(d,h,m,e))].sort((a,b)=>a.d<b.d?1:-1);
+    $('#fc_s').textContent=`${R.length} ${R.length===1?'comprobante':'comprobantes'}${R.length>200?' · se muestran los 200 más recientes':''}`;
+    $('#fc_l').innerHTML=R.slice(0,200).map(x=>x.h).join('')||'<tr><td colspan="7" class="mu">No hay comprobantes con estos filtros.</td></tr>'};
   FA.dibujarTabla=()=>{if($('#cpb').classList.contains('hide'))return;const m=$('#fc_m'),a=m.value;m.innerHTML='<option value="">Todos</option>'+FA.listaMedios().map(x=>`<option>${esc(x)}</option>`).join('');m.value=FA.listaMedios().includes(a)?a:'';FA.tabla()};
   ['#fc_d','#fc_h','#fc_m','#fc_e'].forEach(s=>$(s).onchange=FA.tabla);
   $('#fc_lote').onclick=async()=>{const r=await FA.lote(UT.hoy());toast(FA.resumenLote(r))};
   // Reintentar es seguro: la venta ya emitida no se vuelve a pedir, y ARCA se consulta antes de reintentar.
-  $('#fc_l').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=+(b.dataset.fcr||b.dataset.fcf),s=db.sales.find(x=>x.id===id);if(!s)return;
+  $('#fc_l').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.fcn||b.dataset.fcv||b.dataset.fcq)return FA.accionNC&&FA.accionNC(b);const id=+(b.dataset.fcr||b.dataset.fcf),s=db.sales.find(x=>x.id===id);if(!s)return;
     if(b.dataset.fcr){b.disabled=true;const r=await FA.emitir(id,(s.fe&&s.fe.receptor)||FA.receptorDe(s.cid?cl$(s.cid):null),true);toast(r&&r.ok?'Comprobante emitido':r&&r.pendiente?'Sin conexión con ARCA: probá de nuevo en un rato':'Sigue con error: '+((r&&r.err)||'revisá los datos'));FA.dibujarTabla()}else FA.dialogo(s)};
   MODS.push(FA.dibujarTabla);
   FA.pintarMedios();MODS.push(()=>{if($('#fa_med')&&!$('#fa_med').contains(document.activeElement))FA.pintarMedios()});
