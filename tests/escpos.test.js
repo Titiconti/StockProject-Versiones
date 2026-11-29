@@ -70,7 +70,7 @@ const hex = b => Buffer.from(b).toString('hex');
   A.click('#pvp'); await new Promise(r => setTimeout(r, 200));
   assert(enviado && enviado.cols === 48 && enviado.destino.ip === '192.168.0.50' && !imprimioDriver, 'ESC/POS en vez del driver');
   let txt = vista(decodificar(construir(enviado.doc, { cols: 48 })), 48);
-  assert(/COMPROBANTE DE PAGO/.test(txt) && /Documento no válido como factura/.test(txt) && /Operación N.º\s+000077/.test(txt) && /0,350 kg x Queso/.test(txt) && /\$ 12.000,00\/kg/.test(txt) && /Vuelto\s+\$ 2.800,00/.test(txt) && /Ñandú/.test(txt) && /TOTAL.*\[doble alto\]/.test(txt), 'contenido del ticket:\n' + txt);
+  assert(/COMPROBANTE DE PAGO/.test(txt) && /No válido como factura/.test(txt) && !/Documento/.test(txt) && /Operación N.º\s+000077/.test(txt) && /Queso\s+\$ 4.200,00\n\s+0,350 kg x \$ 12.000,00\/kg/.test(txt) && /Vuelto\s+\$ 2.800,00/.test(txt) && /Ñandú/.test(txt) && /TOTAL.*\[doble alto\]/.test(txt), 'contenido del ticket:\n' + txt);
   A.w.__resp = { ok: false, err: 'La impresora no responde' }; enviado = null; A.click('#pvp'); await new Promise(r => setTimeout(r, 200));
   A.click('#pvp'); await new Promise(r => setTimeout(r, 300)); assert(pregunto >= 1 && imprimioDriver >= 1, 'si falla, ofrece el driver y la venta sigue');
   // 58 mm, A4 y modo driver
@@ -84,7 +84,7 @@ const hex = b => Buffer.from(b).toString('hex');
   txt = vista(decodificar(construir(enviado.doc, { cols: 48 })), 48); assert(/CAE: 70000000000001/.test(txt) && !/COMPROBANTE DE PAGO/.test(txt) && enviado.doc.some(e => e.k === 'qr' && e.d === url), 'fiscal real: CAE + QR');
   ev2("lastS=" + JSON.stringify({ ...venta, fe: { ...fe, amb: 'homologacion' } }) + ';showPrev()'); const pv = A.txt('#pvb'); enviado = null; A.click('#pvp'); await new Promise(r => setTimeout(r, 150));
   txt = vista(decodificar(construir(enviado.doc, { cols: 48 })), 48);
-  for (const s of [pv, txt]) assert(/COMPROBANTE DE PAGO/.test(s) && /no válido como factura/.test(s) && !/CAE|PRUEBA|HOMOLOG|ARCA|SIN VALIDEZ/i.test(s), 'homologación: ticket común, sin CAE ni menciones: ' + s);
+  for (const s of [pv, txt]) assert(/COMPROBANTE DE PAGO/.test(s) && /no válido como factura/i.test(s) && !/CAE|PRUEBA|HOMOLOG|ARCA|SIN VALIDEZ/i.test(s), 'homologación: ticket común, sin CAE ni menciones: ' + s);
   assert(!enviado.doc.some(e => e.k === 'qr'), 'homologación: sin QR');
 
   // ---- configuración ----

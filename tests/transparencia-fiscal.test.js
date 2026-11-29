@@ -22,11 +22,11 @@ const assert = require('assert'), { web, until } = require('./helpers.js');
   const mostrar = w => { ev(`db.shop.w=${w};lastS=${JSON.stringify(venta)};showPrev()`); return A.txt('#pvb'); };
   ev("FA.e={cfg:{condIva:'ri',alicuota:21}};db.cfg.transp={modo:'no'}"); let t = mostrar(80); assert(/TOTAL/.test(t) && !/Transparencia Fiscal/.test(t), 'sin el bloque');
   ev("db.cfg.transp={modo:'auto'}");
-  for (const w of [48, 72])  /* anchos imprimibles: papel de 58 mm = 48, de 80 mm = 72 */ { t = mostrar(w); assert(/Régimen de Transparencia Fiscal al Consumidor \(Ley 27\.743\)/.test(t) && /IVA Contenido \(21 %\)/.test(t) && /1\.050,00/.test(t) && /Otros Impuestos Nacionales Indirectos/.test(t), 'con el bloque a ancho ' + w + ': ' + t); assert.strictEqual(ev("document.querySelector('#pvb').style.width"), (w + 8) + 'mm'); assert(t.indexOf('no válido como factura') < t.indexOf('Transparencia'), 'va al pie'); }
+  for (const w of [48, 72])  /* anchos imprimibles: papel de 58 mm = 48, de 80 mm = 72 */ { t = mostrar(w); assert(/Régimen de Transparencia Fiscal al Consumidor \(Ley 27\.743\)/.test(t) && /IVA Contenido \(21 %\)/.test(t) && /1\.050,00/.test(t) && /Otros Impuestos Nacionales Indirectos/.test(t), 'con el bloque a ancho ' + w + ': ' + t); assert.strictEqual(ev("document.querySelector('#pvb').style.width"), (w + 8) + 'mm'); assert(t.indexOf('No válido como factura') < t.indexOf('Transparencia'), 'va después del total'); }
   ev("db.shop.w='a4';lastS=" + JSON.stringify(venta) + ';showPrev()'); assert(/IVA Contenido/.test(A.txt('#pvb')), 'también en A4');
   ev("db.shop.w=72;FA.e={cfg:{condIva:'monotributo',alicuota:21}};db.cfg.transp={modo:'auto'}"); assert(!/Transparencia/.test(mostrar(72)), 'monotributo: sin bloque');
   // ---- factura electrónica: usa el IVA de la factura ----
   ev("FA.e={cfg:{condIva:'ri',alicuota:21}};db.cfg.transp={modo:'auto'}"); venta.fe = { estado: 'ok', amb: 'produccion', tipo: 6, letra: 'B', ptoVta: 3, nro: 7, fecha: '2026-11-21', cae: '70000000000007', vto: '2026-12-01', receptor: { docTipo: 99, docNro: '0', condIva: 5 }, iva: 1050, neto: 5000, alicuotaId: 5, emisor: { cuit: '20111111112', razon: 'Heladería', condIva: 'ri' } };
-  t = mostrar(80); assert(/Factura B 0003-00000007/.test(t) && /CAE: 70000000000007/.test(t) && /IVA Contenido \(21 %\)/.test(t) && /1\.050,00/.test(t), t);
+  t = mostrar(80); assert(/FACTURA B\s*N\.º\s*0003-00000007/.test(t) && /CAE: 70000000000007/.test(t) && /IVA Contenido \(21 %\)/.test(t) && /1\.050,00/.test(t), t);
   assert.deepStrictEqual(A.errs, []); console.log('transparencia-fiscal.test.js OK'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
