@@ -85,6 +85,6 @@ const assert = require('assert'), { JSDOM, HTML, until, api } = require('./helpe
   A.click('#avp [data-avir="cpb"]'); assert(await until(() => !$('#cpb').classList.contains('hide')), 'la campana lleva a Comprobantes');
   // ---- cierre de caja: enganche mínimo ----
   assert(ev('CJ.cerrar.__fa'), 'CJ.cerrar tiene el enganche'); ev('db.sales.find(s=>s.id===743).void=false'); const antesC = log.length; venta(751, { pay: 'Efectivo' }); cobrar(751);
-  await ev('FA.alCerrarCaja()'); assert(intentos(751) === 1 && /Quedan \d+/.test(ev('window.__t')) && log.length > antesC, 'al cerrar la caja se factura el lote del día');
+  await ev('FA.alCerrarCaja()'); assert.strictEqual(intentos(741), 0, 'el cierre de caja no factura lo que es a mano'); assert(intentos(751) === 1 && /Quedan \d+/.test(ev('window.__t')) && log.length > antesC, 'al cerrar la caja se factura el lote del día');
   assert.deepStrictEqual(A.errs, []); console.log('arca-medios: ok'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

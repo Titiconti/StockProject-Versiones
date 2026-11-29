@@ -2999,7 +2999,8 @@ FA.CUANDO={al_cobrar:'Al cobrar (automático)',al_cierre:'Al cierre del día (en
 FA.PLAZOS=[[0,'El mismo día'],[1,'1 día'],[2,'2 días'],[3,'3 días'],[5,'5 días'],[7,'7 días']];
 FA.cierreDia=new Set();   // días con la caja cerrada en esta sesión: se retoma el lote solo si se cortó
 // Cerrojo por venta: nunca dos emisiones simultáneas de la misma venta (por ejemplo el botón a mano durante el lote).
-FA.ids=new Set();{const e0=FA.emitir;FA.emitir=async(id,r,c)=>{if(FA.ids.has(id))return null;FA.ids.add(id);try{return await e0(id,r,c)}finally{FA.ids.delete(id)}}}
+// Antes de pedir el comprobante se espera a que la venta esté guardada en el programa principal (el guardado es asíncrono: si no, ARCA diría que la venta no existe).
+FA.ids=new Set();{const e0=FA.emitir;FA.emitir=async(id,r,c)=>{if(FA.ids.has(id))return null;FA.ids.add(id);try{try{await chain}catch(e){}return await e0(id,r,c)}finally{FA.ids.delete(id)}}}
 FA.medioDe=s=>String(s&&s.pay||'Efectivo');
 FA.listaMedios=()=>{const L=['Efectivo','Transferencia','Tarjeta de débito','Tarjeta de crédito','Cuenta corriente'];
   [...document.querySelectorAll('#pay option')].forEach(o=>{if(o.textContent&&!L.includes(o.textContent))L.push(o.textContent)});db.sales.forEach(s=>{if(s.pay&&!L.includes(s.pay))L.push(s.pay)});return L};
@@ -3027,9 +3028,9 @@ FA.estadoDe=s=>s.fe&&s.fe.cae?'emitida':s.fe&&s.fe.estado==='error'?'error':(s.f
 FA.vencida=s=>!!(s.fp&&s.fp.limite&&!(s.fe&&s.fe.cae)&&Date.now()>new Date(s.fp.limite).getTime());
 // Lote: de a una y en orden (la numeración es correlativa). Nunca dos veces la misma venta: se relee la venta justo antes de cada una, hay un cerrojo por venta,
 // y en el proceso principal ARCA se consulta antes de reintentar. Si se corta la conexión se frena y se retoma después desde donde quedó.
-FA.lote=async dia=>{if(FA.busy||!FA.ok())return{ocupado:true,ok:0,error:0,pendientes:0};FA.busy=true;const r={ok:0,error:0,pendientes:0,cortado:false};
+FA.lote=async(dia,soloCierre)=>{if(FA.busy||!FA.ok())return{ocupado:true,ok:0,error:0,pendientes:0};FA.busy=true;const r={ok:0,error:0,pendientes:0,cortado:false};
   try{await FA.cargar();if(!FA.e||!FA.e.listo){r.sinArca=true;return r}
-    const ids=FA.pendientes().filter(s=>(!dia||UT.dk(s.date)===dia)&&!(s.fe&&s.fe.estado==='error')).sort((a,b)=>a.id-b.id).map(s=>s.id);
+    const ids=FA.pendientes().filter(s=>(!dia||UT.dk(s.date)===dia)&&(!soloCierre||s.fp.cuando==='al_cierre')&&!(s.fe&&s.fe.estado==='error')).sort((a,b)=>a.id-b.id).map(s=>s.id);
     for(const id of ids){const s=db.sales.find(x=>x.id===id);if(!s||s.void||(s.fe&&s.fe.cae))continue;
       const x=await FA.emitir(id,(s.fe&&s.fe.receptor)||FA.receptorDe(s.cid?cl$(s.cid):null),true);if(!x)continue;
       if(x.ok)r.ok++;else if(x.pendiente){r.pendientes++;r.cortado=true;break}else r.error++}
@@ -3037,11 +3038,11 @@ FA.lote=async dia=>{if(FA.busy||!FA.ok())return{ocupado:true,ok:0,error:0,pendie
 FA.resumenLote=r=>r.sinArca?'ARCA no está lista: las ventas quedan pendientes de facturar':r.ocupado?'Ya se está facturando: esperá un momento':`Facturación en lote: ${r.ok} emitida${r.ok===1?'':'s'}${r.error?', '+r.error+' con error':''}${r.cortado?'. Se cortó la conexión: el resto sigue pendiente y se retoma solo':''}`;
 // Al cerrar la caja: se factura el lote del día y se avisa de lo que quedó a mano. (Enganche mínimo: no se toca el cierre de caja.)
 FA.alCerrarCaja=async()=>{if(!FA.ok()||!FA.e||!FA.e.listo)return;const dia=UT.hoy();FA.cierreDia.add(dia);const n=FA.pendientes().filter(s=>s.fp.cuando==='manual').length;
-  const r=await FA.lote(dia);if(r.ok||r.error||r.cortado)toast(FA.resumenLote(r)+(n?` · Quedan ${n} para facturar a mano`:''));else if(n)toast(`Quedan ${n} ventas para facturar a mano (Comprobantes)`)};
+  const r=await FA.lote(dia,true);if(r.ok||r.error||r.cortado)toast(FA.resumenLote(r)+(n?` · Quedan ${n} para facturar a mano`:''));else if(n)toast(`Quedan ${n} ventas para facturar a mano (Comprobantes)`)};
 if(typeof CJ!=='undefined'&&CJ.cerrar&&!CJ.cerrar.__fa){const c0=CJ.cerrar;CJ.cerrar=(...a)=>{const r=c0(...a);try{if(r&&!r.err)FA.alCerrarCaja()}catch(e){}return r};CJ.cerrar.__fa=1}
 // Cada minuto: lo que quedó de días anteriores (o de un cierre que se cortó) se retoma solo.
 FA.retomar=async()=>{if(FA.busy||!FA.ok()||!FA.e||!FA.e.listo)return;const hoy=UT.hoy(),dias=[...new Set(FA.pendientes().filter(s=>s.fp.cuando==='al_cierre'&&!(s.fe&&s.fe.estado==='error')).map(s=>UT.dk(s.date)).filter(d=>d<hoy||FA.cierreDia.has(d)))].sort();
-  for(const d of dias){const r=await FA.lote(d);if(r.cortado||r.ocupado)break}};
+  for(const d of dias){const r=await FA.lote(d,true);if(r.cortado||r.ocupado)break}};
 // Campana: lo que falta facturar.
 FA.avisosLista=()=>{if(!FA.ok()||!FA.e||!FA.e.listo)return[];const o=[],p=FA.pendientes(),v=p.filter(FA.vencida),er=db.sales.filter(s=>!s.void&&s.fe&&s.fe.estado==='error');
   if(v.length)o.push({t:'comprobantes',k:'fv'+v.length,cls:'out',txt:`${v.length} ${v.length===1?'venta pasó':'ventas pasaron'} el plazo para facturarse. Facturalas desde Comprobantes.`,ir:'cpb'});
