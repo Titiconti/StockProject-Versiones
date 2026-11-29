@@ -74,7 +74,18 @@ const assert = require('assert'), { web } = require('./helpers'), autorizar = re
   assert.deepStrictEqual(cel(ana, D(1)), { f: 1 }); click(`#hz_g td[data-e="${ana}"][data-f="${D(0)}"]`); $('#hz_ed').classList.add('hide'); click(`#hz_g td[data-e="${ana}"][data-f="${D(0)}"]`); assert($('#hz_ed').classList.contains('hide'), 'tocar un día no abre el editor');
   assert($('#hz_cf').classList.contains('hide') && $('#hz_cp').classList.contains('hide'), 'no ve empleados ni copiar semana'); assert($('#hz_g .hz-yo') && /Ana/.test($('#hz_g .hz-yo').textContent), 'resalta su fila');
   assert(ev(`HR.wa('${LUN}')`).startsWith('https://wa.me/') && ev(`HR.png('${LUN}')`), 'puede compartir lo que ve');
-  ev(`AU.permisos={}`); assert.strictEqual(ev(`HR.wa('${LUN}')`), '', 'sin permiso de ver no comparte'); assert.strictEqual(ev(`HR.png('${LUN}')`), null);
+  // el empleado ve únicamente su propia fila: grilla, filtro, texto e imagen
+  ev('draw()'); assert.strictEqual(w.document.querySelectorAll('#hz_g tbody tr').length, 1, 'solo su fila'); assert(!/Caro/.test($('#hz_g').textContent) && /Ana/.test($('#hz_g').textContent), 'sin los nombres ni turnos de los demás');
+  assert($('#hz_v').parentNode.classList.contains('hide') && $('#hz_hc').classList.contains('hide') && !/Caro/.test($('#hz_v').innerHTML), 'sin filtro de otros ni historial');
+  assert(!/Caro/.test(ev(`HR.texto('${LUN}')`)) && !/Caro/.test(ev(`HR.texto('${LUN}',${caro})`)) && /Ana/.test(ev(`HR.texto('${LUN}')`)), 'el texto de WhatsApp es solo suyo');
+  dib.length = 0; ev(`HR.png('${LUN}')`); assert(dib.includes('Ana') && !dib.includes('Caro'), 'la imagen es solo suya'); dib.length = 0; ev(`HR.png('${LUN}',${caro})`); assert(!dib.includes('Caro'), 'ni pidiendo a otro');
+  ev(`AU.usuario={id:99,user:'otro',nombre:'Otro',rol:'empleado'};draw()`); assert(/Todavía no tenés horarios asignados/.test($('#hz_g').textContent) && !/Ana|Caro/.test($('#hz_g').textContent) && !/Ana|Caro/.test(ev(`HR.texto('${LUN}')`)), 'sin empleado vinculado');
+  ev(`AU.usuario={id:7,user:'ana',nombre:'Ana',rol:'empleado'};AU.permisos={horarios:['ver','editar']};draw()`); assert(/Caro/.test($('#hz_g').textContent) && /Caro/.test(ev(`HR.texto('${LUN}')`)), 'quien edita ve a todos'); ev(`AU.permisos={horarios:['ver']};draw()`);
+  // el proceso principal no le manda los horarios ajenos (y no pierde los reales al guardar)
+  const PH = require('../permisos-horarios'), dbx = { prods: [], horarios: { emp: [{ id: 1, uid: 7, nombre: 'Ana' }, { id: 2, uid: 8, user: 'caro', nombre: 'Caro' }], plan: { 1: { x: { f: 1 } }, 2: { x: { t: [D9] } } }, hist: [{ txt: 'Caro cambió' }], nid: 9 } };
+  const vis = PH.ocultar(dbx, { id: 7, user: 'ana' }); assert.deepStrictEqual([vis.horarios.emp.map(e => e.nombre), Object.keys(vis.horarios.plan), vis.horarios.hist], [['Ana'], ['1'], []]); assert(!JSON.stringify(vis).includes('Caro') && dbx.horarios.emp.length === 2, 'no muta el original');
+  assert.deepStrictEqual(PH.ocultar(dbx, { id: 99, user: 'otro' }).horarios.emp, [], 'sin vínculo: nada'); assert.deepStrictEqual(PH.ocultar(dbx, { id: 5, user: 'CARO' }).horarios.emp.map(e => e.nombre), ['Caro'], 'vínculo por usuario');
+  assert.deepStrictEqual(PH.restaurar(dbx, { ...vis, prods: [1] }).horarios, dbx.horarios, 'al guardar vuelven los horarios reales'); assert.strictEqual(PH.ocultar({ a: 1 }, {}).a, 1);  ev(`AU.permisos={}`); assert.strictEqual(ev(`HR.wa('${LUN}')`), '', 'sin permiso de ver no comparte'); assert.strictEqual(ev(`HR.png('${LUN}')`), null);
 
   // ---- el proceso principal no confía en la interfaz ----
   const ver = (m, a) => m === 'horarios' && a === 'ver', edit = (m, a) => m === 'horarios', base = { horarios: { plan: { 1: { x: { f: 1 } } }, hist: [{ id: 1 }] } }, cl = o => JSON.parse(JSON.stringify(o));

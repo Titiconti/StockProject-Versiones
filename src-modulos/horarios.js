@@ -30,6 +30,8 @@ HR.cruza=t=>HR.min(t[1])<=HR.min(t[0]);
 HR.celTxt=c=>!c?'':c.f?'Franco':(c.t||[]).map(t=>t[0]+'–'+t[1]+(HR.cruza(t)?' (termina al día siguiente)':'')).join(' · ');
 // ¿Parece un error de tipeo (9 a 5 en vez de 9 a 17)? Devuelve la salida sugerida ('17:00') o ''.
 HR.dudoso=t=>{const a=HR.min(t[0]),b=HR.min(t[1]);return a>=300&&a<840&&b>0&&b<a&&b<720?HR.hora(String(Math.floor((b+720)/60))+':'+String((b+720)%60).padStart(2,'0')):''};
+// Quién se ve: quien edita ve a todos; un empleado, solo su propia fila (y nada si no está vinculado).
+HR.lista=()=>{const H=HR.d(),yo=HR.yo();return HR.ed()?H.emp:yo?[yo]:[]};
 HR.nom=e=>(HR.d().emp.find(x=>x.id===e)||{}).nombre||'?';
 HR.log=txt=>{const H=HR.d();H.hist.push({id:H.nid++,t:new Date().toISOString(),quien:quien(),txt,canal:'programa'});if(H.hist.length>2000)H.hist.splice(0,H.hist.length-2000)};
 // ---------- Grilla: cargar y copiar ----------
@@ -55,10 +57,10 @@ HR.quitar=id=>{if(!HR.ed())return{err:'Tu usuario no puede modificar los horario
 HR.traer=async()=>{const r=await call('listar');if(!Array.isArray(r)||!r.length)return{err:'No se pudo leer la lista de usuarios (hace falta ver Usuarios)'};let n=0;r.filter(u=>u.activo).forEach(u=>{if(HR.agregar(u.nombre||u.user,u.id,u.user).ok)n++});return{ok:true,n}};
 // ---------- Compartir por WhatsApp (sin API: enlace wa.me y una imagen) ----------
 HR.texto=(lunes,e)=>{const H=HR.d(),L=[`*Horarios del ${HR.corto(lunes)} al ${HR.corto(HR.mas(lunes,6))}*`];
-  H.emp.filter(x=>!e||x.id===e).forEach(x=>{L.push('','*'+x.nombre+'*');for(let i=0;i<7;i++){const f=HR.mas(lunes,i),c=(H.plan[x.id]||{})[f];L.push(HR.dia(f)+': '+(HR.celTxt(c)||'—')+(c&&c.nota?' ('+c.nota+')':''))}});return L.join('\n')};
+  HR.lista().filter(x=>!e||x.id===e).forEach(x=>{L.push('','*'+x.nombre+'*');for(let i=0;i<7;i++){const f=HR.mas(lunes,i),c=(H.plan[x.id]||{})[f];L.push(HR.dia(f)+': '+(HR.celTxt(c)||'—')+(c&&c.nota?' ('+c.nota+')':''))}});return L.join('\n')};
 HR.wa=(lunes,e)=>can('horarios','ver')?'https://wa.me/?text='+encodeURIComponent(HR.texto(lunes,e)):'';
 // Imagen de la grilla (legible en el celular): una fila por empleado, una columna por día.
-HR.png=(lunes,e)=>{if(!can('horarios','ver'))return null;const H=HR.d(),E=H.emp.filter(x=>!e||x.id===e),W=190,N=170,Hh=96,cv=document.createElement('canvas');cv.width=N+W*7;cv.height=120+(E.length+1)*Hh;
+HR.png=(lunes,e)=>{if(!can('horarios','ver'))return null;const H=HR.d(),E=HR.lista().filter(x=>!e||x.id===e),W=190,N=170,Hh=96,cv=document.createElement('canvas');cv.width=N+W*7;cv.height=120+(E.length+1)*Hh;
   const g=cv.getContext('2d');if(!g)return null;g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.fillStyle='#111';g.font='bold 34px sans-serif';g.textBaseline='middle';
   g.fillText('Horarios '+HR.corto(lunes)+' al '+HR.corto(HR.mas(lunes,6)),20,40);g.font='bold 24px sans-serif';
   for(let i=0;i<7;i++){g.fillStyle='#e8edf7';g.fillRect(N+i*W,80,W-4,Hh-6);g.fillStyle='#111';g.fillText(HR.dia(HR.mas(lunes,i)),N+i*W+12,80+Hh/2-3)}
@@ -78,19 +80,19 @@ $('main').insertAdjacentHTML('beforeend',`<section id="hz" class="hide"><div cla
 <p class="mu" id="hz_t" style="margin:0 0 8px"></p><div class="wrap"><table id="hz_g"></table></div>
 <div id="hz_ed" class="card hide" style="margin-top:10px"><b id="hz_et"></b><div class="form" style="margin-top:8px"><div><label>Turno 1 entra</label><input id="hz_a1" placeholder="09:00"></div><div><label>Turno 1 sale</label><input id="hz_b1" placeholder="17:00"></div><div><label>Turno 2 entra</label><input id="hz_a2" placeholder="opcional"></div><div><label>Turno 2 sale</label><input id="hz_b2" placeholder="opcional"></div><div><label><input type="checkbox" id="hz_fr"> Franco</label></div><div><label>Nota (cambio excepcional)</label><input id="hz_nt" maxlength="120"></div></div><p class="mu" style="margin:0 0 6px">Escribí las horas sin los dos puntos (9, 930, 21). Enter o Tab después de la salida guarda y pasa al día siguiente.</p><div id="hz_er" style="color:var(--bad);font-size:13px"></div><div id="hz_q" class="hide" style="margin:6px 0"></div><button class="btn" id="hz_gu">Guardar</button> <button class="btn sec" id="hz_bo">Dejar sin horario</button> <button class="btn sec" id="hz_ce">Cerrar</button></div></div>
 <div class="card" id="hz_cf"><h3>Empleados</h3><div class="chips" id="hz_em"></div><div class="form" style="margin-top:10px"><div><label>Agregar empleado</label><input id="hz_nn" placeholder="Nombre"></div><div><button class="btn sec" id="hz_na">Agregar</button></div><div><button class="btn sec" id="hz_us">Traer usuarios del programa</button></div></div></div>
-<div class="card"><h3>Historial de modificaciones</h3><div class="wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Canal</th></tr></thead><tbody id="hz_h"></tbody></table></div></div></section>`);
+<div class="card" id="hz_hc"><h3>Historial de modificaciones</h3><div class="wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Canal</th></tr></thead><tbody id="hz_h"></tbody></table></div></div></section>`);
 $('#masmenu').insertAdjacentHTML('beforeend','<button data-t="hz">Horarios</button>');
 {const b=$('#masmenu button[data-t="hz"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='hz'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
 MODT.hz='horarios';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.hz='Horarios';
 {const r0=relevante;relevante=t=>t==='hz'?true:r0(t)}
 HR.draw=()=>{if(!$('#hz')||$('#hz').classList.contains('hide'))return;const H=HR.d(),ed=HR.ed(),yo=HR.yo(),hoy=ld(new Date());
-  $('#hz_cf').classList.toggle('hide',!ed);$('#hz_cp').classList.toggle('hide',!ed);
-  const v=$('#hz_v'),pv=HR.ver;v.innerHTML='<option value="">Todos</option>'+H.emp.map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('');v.value=H.emp.some(x=>String(x.id)===String(pv))?pv:'';HR.ver=v.value;
-  const E=H.emp.filter(x=>!HR.ver||x.id===+HR.ver);
+  $('#hz_cf').classList.toggle('hide',!ed);$('#hz_hc').classList.toggle('hide',!ed);$('#hz_v').parentNode.classList.toggle('hide',!ed);$('#hz_cp').classList.toggle('hide',!ed);
+  const v=$('#hz_v'),pv=HR.ver;v.innerHTML='<option value="">Todos</option>'+HR.lista().map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('');v.value=HR.lista().some(x=>String(x.id)===String(pv))?pv:'';HR.ver=v.value;
+  const E=HR.lista().filter(x=>!HR.ver||x.id===+HR.ver);
   $('#hz_t').textContent='Semana del '+HR.corto(HR.sem)+' al '+HR.corto(HR.mas(HR.sem,6))+(ed?' · tocá un día para cargarlo o cambiarlo':'');
   $('#hz_g').innerHTML='<thead><tr><th>Empleado</th>'+[0,1,2,3,4,5,6].map(i=>`<th${HR.mas(HR.sem,i)===hoy?' style="color:var(--ac)"':''}>${HR.dia(HR.mas(HR.sem,i))}</th>`).join('')+'</tr></thead><tbody>'+
     (E.map(x=>`<tr${yo&&yo.id===x.id?' class="hz-yo" style="background:color-mix(in srgb,var(--ac) 12%,transparent)"':''}><td><b>${esc(x.nombre)}</b>${yo&&yo.id===x.id?' (vos)':''}</td>`+[0,1,2,3,4,5,6].map(i=>{const f=HR.mas(HR.sem,i),c=(H.plan[x.id]||{})[f];
-      return`<td data-e="${x.id}" data-f="${f}"${ed?' style="cursor:pointer"':''}>${c&&c.f?'<span class="tag low">Franco</span>':esc(HR.celTxt(c))||'<span class="mu">—</span>'}${c&&c.nota?` <span title="${esc(c.nota)}">✎</span>`:''}</td>`}).join('')+'</tr>').join('')||'<tr><td class="mu">Todavía no hay empleados en la grilla.</td></tr>')+'</tbody>';
+      return`<td data-e="${x.id}" data-f="${f}"${ed?' style="cursor:pointer"':''}>${c&&c.f?'<span class="tag low">Franco</span>':esc(HR.celTxt(c))||'<span class="mu">—</span>'}${c&&c.nota?` <span title="${esc(c.nota)}">✎</span>`:''}</td>`}).join('')+'</tr>').join('')||'<tr><td class="mu">'+(ed?'Todavía no hay empleados en la grilla.':'Todavía no tenés horarios asignados')+'</td></tr>')+'</tbody>';
   $('#hz_em').innerHTML=H.emp.map(x=>`<span class="chip">${esc(x.nombre)}<button data-quitar="${x.id}" aria-label="Quitar a ${esc(x.nombre)}" title="Quitar de Horarios (no borra el usuario)">${arm==='hzq'+x.id?'¿Quitar?':'×'}</button></span>`).join('')||'<span class="mu">Sin empleados</span>';
   $('#hz_h').innerHTML=H.hist.slice(-60).reverse().map(h=>`<tr><td>${new Date(h.t).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(h.quien)}</td><td style="white-space:normal">${esc(h.txt)}</td><td>${esc(h.canal)}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">Todavía no hubo cambios.</td></tr>'};
 MODS.push(HR.draw);

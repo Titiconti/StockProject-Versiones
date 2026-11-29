@@ -21,6 +21,7 @@
       "validar.js",
       "permisos-datos.js",
       "permisos-costos.js",
+      "permisos-horarios.js",
       "nube.js",
       "xlsx-lector.js",
       "mercadopago.js",
