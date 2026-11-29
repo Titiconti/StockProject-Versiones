@@ -4,6 +4,7 @@ FN.cta=m=>/transfer|tarjeta|d[eé]bito|cr[eé]dito|mercado|qr/i.test(m||'')?'Ban
 FN.nomCli=id=>{const c=cl$(id);return c?c.name:'Cliente'};
 FN.auto=(d,h)=>{const o=[];
   db.sales.forEach(s=>{if(s.void||s.pay==='Cuenta corriente')return;const k=UT.dk(s.date);if(k<d||k>h)return;o.push({ref:'v'+s.id,fecha:k,tipo:'ingreso',cat:'Ventas',desc:'Venta N.º '+String(s.id).padStart(6,'0')+' ('+s.pay+')',monto:s.total,cta:FN.cta(s.pay),auto:1})});
+  db.sales.forEach(s=>(s.devs||[]).forEach(x=>{const k=UT.dk(x.date);if(k<d||k>h)return;o.push({ref:'dv'+s.id+'-'+x.id,fecha:k,tipo:'ingreso',cat:'Ventas',desc:'Devolución en efectivo de la venta N.º '+String(s.id).padStart(6,'0'),monto:-x.monto,cta:'Caja',auto:1})}));
   db.pays.forEach(p=>{const k=UT.dk(p.date);if(k<d||k>h)return;o.push({ref:'p'+p.id,fecha:k,tipo:'ingreso',cat:'Cobros de deudas',desc:'Cobro de '+FN.nomCli(p.cid)+' ('+p.method+')',monto:p.amount,cta:FN.cta(p.method),auto:1})});return o};
 FN.manual=(d,h)=>db.fin.mov.filter(m=>m.fecha>=d&&m.fecha<=h).map(m=>({...m,ref:'m'+m.id}));
 FN.pagados=(d,h)=>db.fin.pagar.filter(g=>g.pagado&&g.pagoFecha>=d&&g.pagoFecha<=h).map(g=>({ref:'g'+g.id,fecha:g.pagoFecha,tipo:'gasto',cat:'Proveedores',desc:'Pago a '+g.prov+(g.desc?' · '+g.desc:''),monto:g.monto,cta:g.cta||'Caja'}));

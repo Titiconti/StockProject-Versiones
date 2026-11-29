@@ -3,7 +3,7 @@ const assert = require('assert'), { web } = require('./helpers'), validar = requ
 (async () => {
   const { w, $, click, set, tab, txt, db, errs } = web();
   const ev = w.eval.bind(w), J = c => JSON.parse(ev('JSON.stringify(' + c + ')'));
-  const EMP = "AU.habilitado=true;AU.usuario={id:2,nombre:'Eli'};AU.permisos={ventas:['ver','crear'],caja:['crear'],reporte:['ver']}";
+  const EMP = "AU.habilitado=true;AU.usuario={id:2,nombre:'Eli'};AU.permisos={ventas:['ver','crear'],caja:['crear'],devoluciones:['crear'],reporte:['ver']}";
   const DUE = "AU.habilitado=true;AU.usuario={id:1,nombre:'Dueña'};AU.permisos={ventas:['ver','crear'],caja:['ver','editar'],reporte:['ver'],configuracion:['ver','editar']}";
   ev(`db.prods.length=0;db.sales.length=0;db.cajas=[];const x={id:db.nid++,name:'Pan',code:'',price:1000,cost:0,min:0,lots:[]};db.prods.push(x);addLot(x,'L',500,'');draw()`);
   const vender = (pay, n = 1) => { ev(`cart={};cart[${db().prods[0].id}]=${n}`); ev(`$('#pay').value=${JSON.stringify(pay)}`); click('#cobrar'); };
@@ -32,7 +32,7 @@ const assert = require('assert'), { web } = require('./helpers'), validar = requ
   assert(!/registrado/i.test(cf), 'los medios no muestran lo registrado');
   set('#cj_ct', '2800'); click('#cj_cok');   // faltante de 74 y sin observación: igual cierra
   let c = db().cajas[0]; assert(c.cierre, 'nunca se bloquea por faltante'); assert.strictEqual(c.contado, 2800); assert.strictEqual(c.dif, -74); assert.strictEqual(c.tot.esperado, 2874);
-  assert.strictEqual(c.retiro, 0, 'cerrar sin retirar'); assert(/Cierre registrado/.test($('#toast').textContent)); limpio($('#toast').textContent, 'mensaje de cierre');
+  assert.strictEqual(c.retiro, 0, 'cerrar sin retirar'); assert(/Cierre registrado/.test($('#toast').textContent)); assert(/Tu caja cerró con un faltante de \$ 74,00/.test($('#toast').textContent.replace(/\u00a0/g, ' ')) && !$('#toast').textContent.includes('2.874'), 'tras confirmar, ve SU resultado pero no el esperado: ' + $('#toast').textContent);
   // ---- Turno 2 (misma empleada): abre contando distinto a lo que quedó; sobrante al cerrar, con retiro al cerrar ----
   assert(ev("CJ.abrir('2000','Caja 1','').ok")); assert(J('CJ.abierta().traspaso').dif !== 0, 'traspaso con diferencia guardado');
   vender('Efectivo', 1);
@@ -43,7 +43,7 @@ const assert = require('assert'), { web } = require('./helpers'), validar = requ
   ev("CJ.cerrar('2100')");
   // ---- Lo que ve la empleada en TODAS las pantallas ----
   const todo = verTodo(); limpio(todo, 'pantallas de la empleada'); ['2.874', '3.100', '-74', '74', '2.000'].forEach(s => assert(!todo.includes('Faltante ' + s)));
-  const hist = txt('#k'); assert(!/Esperado/.test(hist) && !/Diferencia/.test(hist) && /Cierre registrado/.test(hist), 'historial neutro: ' + hist.slice(0, 200));
+  const hist = txt('#k'); assert(!/Esperado/.test(hist) && !/Diferencia/.test(hist) && /Cierre registrado/.test(hist) && /Tu caja cerró con un faltante de \$ 74,00/.test(hist.replace(/\u00a0/g, ' ')) && /Tu caja cerró con un sobrante de \$ 100,00/.test(hist.replace(/\u00a0/g, ' ')) && !hist.includes('2.874'), 'historial: su resultado, nunca el esperado: ' + hist.slice(0, 300));
   ev("AV.lista().forEach(a=>{if(/caja/i.test(a.txt)&&/faltante|sobrante|debía|diferencia/i.test(a.txt))throw new Error('aviso: '+a.txt)})");
   // ---- El dueño sí lo ve ----
   ev(DUE); ev('draw()'); ev("$('#masmenu button[data-t=\"k\"]').click()");
