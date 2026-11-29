@@ -443,9 +443,10 @@ const desvCost=v=>v.items.reduce((a,i)=>{const g=UT.bajaG(i);return a+(g==null?i
 let _agg=null;
 function aggBuild(){const m=new Map(),g=id=>{let o=m.get(id);if(!o){o={n:0,rv:0,cs:0,cc:0,pg:0,cg:0};m.set(id,o)}return o};
 db.sales.forEach(s=>{if(s.cid==null||s.void)return;const o=g(s.cid);o.n++;o.rv+=s.total;o.cs+=costOf(s);if(s.pay==='Cuenta corriente')o.cc+=s.total});
+UT.devs('0000-01-01','9999-12-31').forEach(s=>{if(s.cid==null)return;const o=g(s.cid);o.rv+=s.total;o.cs+=costOf(s)});   // devoluciones en efectivo: restan de lo comprado y de la ganancia (no tocan la deuda)
 db.pays.forEach(p=>{g(p.cid).pg+=p.amount});(db.cargos||[]).forEach(x=>{g(x.cid).cg+=x.amount});
 Promise.resolve().then(()=>{_agg=null});return m}
-let _aggK='';const aggOf=cid=>{const k=db.sales.length+'|'+db.pays.length+'|'+(db.cargos||[]).length;if(!_agg||k!==_aggK){_agg=aggBuild();_aggK=k}return _agg.get(cid)||{n:0,rv:0,cs:0,cc:0,pg:0,cg:0}};
+let _aggK='';const aggOf=cid=>{const k=db.sales.length+'|'+db.pays.length+'|'+(db.cargos||[]).length+'|'+(db.devsN||0);if(!_agg||k!==_aggK){_agg=aggBuild();_aggK=k}return _agg.get(cid)||{n:0,rv:0,cs:0,cc:0,pg:0,cg:0}};
 const debtOf=cid=>{const o=aggOf(cid);return Math.round((o.cc+o.cg-o.pg)*100)/100};
 const inRange=()=>inAll().filter(x=>!x.void);
 function drawRep(){const S=inRange(),NV=S.filter(x=>!x.dev).length,DV=S.filter(x=>x.dev).reduce((a,s)=>a-s.total,0),tt=S.reduce((a,s)=>a+s.total,0),cs=S.reduce((a,s)=>{const c=UT.sepCant(s.items);a.u+=c.u;a.g+=c.g;return a},{u:0,g:0}),un=cs.u;
@@ -1163,6 +1164,7 @@ CL.dias=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e
 CL.mapa=()=>{const m=new Map(),hoy=UT.hoy(),l365=UT.add(hoy,-365);
   db.sales.forEach(s=>{if(s.cid==null||s.void)return;const k=UT.dk(s.date);let o=m.get(s.cid);if(!o){o={n:0,rv:0,gain:0,first:k,last:k,n365:0,rv365:0};m.set(s.cid,o)}
     o.n++;o.rv+=s.total;o.gain+=s.total-s.items.reduce((a,i)=>a+i.qty*(i.cost||0),0);if(k<o.first)o.first=k;if(k>o.last)o.last=k;if(k>=l365){o.n365++;o.rv365+=s.total}});
+  UT.devs('0000-01-01','9999-12-31').forEach(s=>{const o=s.cid==null?null:m.get(s.cid);if(!o)return;o.rv+=s.total;o.gain+=s.total-s.items.reduce((a,i)=>a+i.qty*(i.cost||0),0);if(UT.dk(s.date)>=l365)o.rv365+=s.total});   // devoluciones en efectivo: restan de lo comprado y de la ganancia
   const act=[...m.values()],th=a=>{const s=a.slice().sort((x,y)=>x-y);return[s[Math.floor(s.length/3)]||0,s[Math.floor(s.length*2/3)]||0]};m.t={F:th(act.map(x=>x.n365)),M:th(act.map(x=>x.rv365))};return m};
 CL.SEG={'Campeón':['Compra seguido y gasta bien. Cuidalo y reconocelo.',0.9],'Leal':['Compra con regularidad. Ofrecele novedades.',0.85],'Nuevo':['Compró hace poco por primera vez. Un buen trato ahora lo fideliza.',0.5],'Ocasional':['Compra de vez en cuando. Un recordatorio o promoción puede activarlo.',0.5],'En riesgo':['Compraba bien pero hace tiempo que no viene. Contactalo.',0.3],'Inactivo':['Más de 6 meses sin comprar. Evaluá una oferta de reactivación.',0.1],'Sin compras':['Todavía no registra compras.',0]};
 CL.perfil=(c,m,hoy)=>{m=m||CL.mapa();hoy=hoy||UT.hoy();const o=m.get(c.id),cu=UT.cuenta(c.id,hoy);
@@ -1199,7 +1201,7 @@ $('#cdet').insertAdjacentHTML('beforeend',`<div id="c_x"></div>`);
 $('#c').insertAdjacentHTML('beforeend',`<details class="card" id="cs_det"><summary>Análisis de clientes y programa de puntos</summary><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span id="cs_r"></span><span style="display:flex;gap:6px;flex-wrap:wrap"><select id="cs_f"><option value="">Todos los segmentos</option></select><button class="btn sec" id="cs_v">Exportar contactos (.vcf)</button><button class="btn sec" id="cs_x">Exportar a Excel (CSV)</button></span></div><div class="wrap" style="margin-top:8px"><table id="cs_t"></table></div>
 <h3 style="margin-top:16px">Programa de puntos</h3><div class="form"><div><label>Programa</label><select id="pf_on"><option value="0">Desactivado</option><option value="1">Activado</option></select></div><div><label>Un punto cada (monto comprado)</label><input id="pf_p" type="number" min="1"></div><div><label>Valor de cada punto</label><input id="pf_v" type="number" min="0" step="0.01"></div><div><label>Canje mínimo (puntos)</label><input id="pf_m" type="number" min="1"></div></div><p class="mu">Niveles (puntos acumulados → descuento sugerido): <span id="pf_n"></span></p><button class="btn" id="pf_g">Guardar programa</button></details>`);
 CL.seg='';CL.open={};
-CL.todos=()=>{const hoy=UT.hoy(),k=[db.sales.length,db.sales.reduce((a,s)=>a+(s.void?1:0),0),db.pays.length,db.cargos.length,db.clients.length,hoy,JSON.stringify(CL.fid())].join('|');if(CL._c&&CL._c.k===k&&CL._c.db===db)return CL._c;const m=CL.mapa(),P=db.clients.map(c=>({c,p:CL.perfil(c,m,hoy)})),cnt={};P.forEach(x=>cnt[x.p.seg]=(cnt[x.p.seg]||0)+1);return CL._c={k,db,m,hoy,P,cnt}};
+CL.todos=()=>{const hoy=UT.hoy(),k=[db.sales.length,db.sales.reduce((a,s)=>a+(s.void?1:0),0),db.devsN||0,db.pays.length,db.cargos.length,db.clients.length,hoy,JSON.stringify(CL.fid())].join('|');if(CL._c&&CL._c.k===k&&CL._c.db===db)return CL._c;const m=CL.mapa(),P=db.clients.map(c=>({c,p:CL.perfil(c,m,hoy)})),cnt={};P.forEach(x=>cnt[x.p.seg]=(cnt[x.p.seg]||0)+1);return CL._c={k,db,m,hoy,P,cnt}};
 CL.draw=()=>{if($('#c').classList.contains('hide'))return;let m=null,hoy=UT.hoy();
   if($('#cs_det').open){const T=CL.todos(),{P,cnt}=T;m=T.m;hoy=T.hoy;const f=CL.fid();
     if(!['pf_p','pf_v','pf_m'].includes(document.activeElement.id)){$('#pf_on').value=f.on?'1':'0';$('#pf_p').value=f.pesosPorPunto;$('#pf_v').value=f.valorPunto;$('#pf_m').value=f.minCanje}
@@ -1213,7 +1215,7 @@ CL.draw=()=>{if($('#c').classList.contains('hide'))return;let m=null,hoy=UT.hoy(
 CL.drawDet=(m,hoy)=>{const c=cl$(cSel),box=$('#c_x');if(!c){box.innerHTML='';box.dataset.cid='';return}const keep=['cx_lim','cx_pts','pl_m','pl_n','pl_p','pl_c','pl_i','in_t'].includes(document.activeElement.id);
   if(box.dataset.cid==c.id&&keep)return;box.dataset.cid=c.id;
   const p=CL.perfil(c,m||CL.mapa(),hoy),f=CL.fid(),cu=p.cuenta,ed=cu.edades,planes=db.planes.filter(x=>x.cid===c.id),inter=db.inter.filter(x=>x.cid===c.id).sort((a,b)=>a.fecha<b.fecha?1:-1);
-  const hist=[...db.sales.filter(s=>s.cid===c.id&&!s.void).map(s=>({d:s.date,t:`Compra N.º ${String(s.id).padStart(6,'0')} · ${fmt(s.total)} (${s.pay})`})),...db.pays.filter(x=>x.cid===c.id).map(x=>({d:x.date,t:`Pago ${fmt(x.amount)} (${x.method})`})),...db.cargos.filter(x=>x.cid===c.id).map(x=>({d:x.date,t:`${x.desc}: ${fmt(x.amount)}`})),...inter.map(x=>({d:x.fecha,t:`${x.tipo}: ${x.txt}`}))].sort((a,b)=>a.d<b.d?1:-1).slice(0,15);
+  const hist=[...db.sales.filter(s=>s.cid===c.id&&!s.void).map(s=>({d:s.date,t:`Compra N.º ${String(s.id).padStart(6,'0')} · ${fmt(s.total)} (${s.pay})`})),...UT.devs('0000-01-01','9999-12-31').filter(s=>s.cid===c.id).map(s=>({d:s.date,t:`Devolución en efectivo de ${fmt(-s.total)} (venta N.º ${String(s.venta).padStart(6,'0')})`})),...db.pays.filter(x=>x.cid===c.id).map(x=>({d:x.date,t:`Pago ${fmt(x.amount)} (${x.method})`})),...db.cargos.filter(x=>x.cid===c.id).map(x=>({d:x.date,t:`${x.desc}: ${fmt(x.amount)}`})),...inter.map(x=>({d:x.fecha,t:`${x.tipo}: ${x.txt}`}))].sort((a,b)=>a.d<b.d?1:-1).slice(0,15);
   const chip=(t,v)=>`<span class="chip"><span class="mu">${t}</span> <b>${v}</b></span>`,det=(k,t,h)=>`<details class="dt" data-k="${k}" ${CL.open[k]?'open':''}><summary>${t}</summary><div style="padding-top:8px">${h}</div></details>`;
   box.innerHTML=`<div class="chips" style="margin-top:12px">${chip('Segmento',p.seg)}${VR?chip('Valor de vida',fmt(p.ltv)):''}${chip('Crédito',p.riesgo+' ('+p.score+')')}${f.on?chip('Puntos',p.puntos+' · '+p.nivel.n):''}${c.limite?chip('Límite',fmt(c.limite)):''}</div>
   <p class="mu" style="margin:6px 0 4px">${esc(CL.SEG[p.seg][0])}${cu.saldo>0.005?` Deuda por antigüedad: 0-30 días ${fmt(ed.d0)} · 31-60 ${fmt(ed.d30)} · 61-90 ${fmt(ed.d60)} · más de 90 ${fmt(ed.d90)}.`:''}</p>
@@ -2011,6 +2013,7 @@ CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Nec
   const m=CJ.mov('egreso',d.monto,motivo+' (venta N.º '+String(s.id).padStart(6,'0')+')','devolucion');if(m.err)return m;
   c.movs[c.movs.length-1].venta=s.id;
   d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
+  db.devsN=(db.devsN||0)+1;   // contador barato para invalidar los totales por cliente
   (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
   ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
   save();return{ok:true,monto:d.monto,items:d.items}};
@@ -2069,7 +2072,8 @@ $('#cobrar').parentElement.insertAdjacentHTML('afterend','<p class="mu" id="athe
 //  Sin ventas en 30 días se usa solo el stock mínimo (precisión baja). No se inventan datos: el motivo dice de dónde sale cada número.
 const RP={};
 RP.dias=()=>Math.max(1,+db.cfg.reposDias||7);RP.cob=()=>Math.max(1,+db.cfg.reposCobertura||14);
-RP.ventas=dias=>{const m=new Map(),desde=UT.add(UT.hoy(),-(dias-1));db.sales.forEach(s=>{if(s.void||UT.dk(s.date)<desde)return;s.items.forEach(i=>m.set(i.id,(m.get(i.id)||0)+(i.g||i.qty)))});return m};   // por peso: en gramos, igual que el stock
+RP.ventas=dias=>{const m=new Map(),desde=UT.add(UT.hoy(),-(dias-1));db.sales.forEach(s=>{if(s.void||UT.dk(s.date)<desde)return;s.items.forEach(i=>m.set(i.id,(m.get(i.id)||0)+(i.g||i.qty)))});
+  UT.devs(desde,'9999-12-31').forEach(s=>s.items.forEach(i=>m.set(i.id,(m.get(i.id)||0)+(i.g||i.qty))));return m};   // lo devuelto vuelve al stock: no cuenta como vendido   // por peso: en gramos, igual que el stock
 RP.enCamino=()=>{const m=new Map();db.orders.filter(o=>!o.closed).forEach(o=>o.items.forEach(i=>{const f=Math.max(0,i.qty-i.rec);if(f)m.set(i.pid,(m.get(i.pid)||0)+f)}));return m};
 RP.prov=()=>{const m=new Map();db.orders.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(o=>{if(o.supplier)o.items.forEach(i=>m.set(i.pid,o.supplier))});return m};
 RP.lead=()=>{const m=new Map();db.orders.forEach(o=>{const r=(o.receipts||[])[0];if(!r)return;const d=Math.max(0,Math.round((new Date(r.date)-new Date(o.date))/864e5));o.items.forEach(i=>{const a=m.get(i.pid)||[];a.push(d);m.set(i.pid,a)})});return m};
