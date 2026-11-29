@@ -126,6 +126,18 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
     setCfg({ nube: { ...conf(), clave: proteger(nueva) } });
     return { ok: true };
   }
+  // Cambia la dirección (slug) del panel con el token de esta instalación. El servidor valida (formato, reservados, única) y deja la vieja como alias.
+  async function cambiarDireccion(nueva) {
+    nueva = typeof nueva === 'string' ? nueva.trim().toLowerCase() : '';
+    const c = conf(), t = token(); if (!c.url || !t) return { ok: false, err: 'Primero creá o conectá tu panel' };
+    if (!nueva) return { ok: false, err: 'Escribí la dirección nueva' };
+    let r; try { r = await enviar(c.url + '/direccion-instalacion', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ nueva }) }); }
+    catch (x) { return { ok: false, err: 'Sin conexión con el servidor. Probá de nuevo cuando haya Internet.' }; }
+    let j = null; try { j = await r.json(); } catch (x) {}
+    if (!r.ok || !j || !j.sub) return { ok: false, err: (j && j.error) || 'El servidor no pudo cambiar la dirección (' + r.status + ').' };
+    if (token() === t) setCfg({ nube: { ...conf(), panel: String(j.panel || '') } });
+    return { ok: true, sub: j.sub, anterior: j.anterior, panel: j.panel, aliasHasta: j.aliasHasta };
+  }
   function configurar({ url, token: t, panel }) {
     url = String(url || '').trim().replace(/\/+$/, ''); t = String(t || '').trim();
     if (!urlOk(url)) return { ok: false, err: 'La dirección del servidor tiene que empezar con https://' };
@@ -232,6 +244,6 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
   function detener() { if (timer) { cancelar(timer); timer = null; } if (espera) { noEsperar(espera); espera = null; } if (timerC) { noEsperar(timerC); timerC = null; } }
   // Dirección y clave de instalación para que el programa mande avisos al servidor (incidentes.js). Solo para el proceso principal.
   const credenciales = () => { const c = conf(), t = token(); return c.url && t && urlOk(c.url) ? { url: c.url, token: t } : null; };
-  return { estado, credenciales, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave };
+  return { estado, credenciales, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave, cambiarDireccion };
 }
 module.exports = crear; module.exports.proyeccion = proyeccion; module.exports.LATIDO = LATIDO; module.exports.errorClave = errorClave;
