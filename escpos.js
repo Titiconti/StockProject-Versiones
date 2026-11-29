@@ -74,7 +74,7 @@ function validarDoc(doc) {
   const t = s => String(s == null ? '' : s).slice(0, MAX_TEXTO);
   return doc.map(e => {
     switch (e && e.k) {
-      case 'txt': return { k: 'txt', s: t(e.s), al: AL[e.al] !== undefined ? e.al : 'l', b: !!e.b, big: !!e.big };
+      case 'txt': return { k: 'txt', s: t(e.s), al: AL[e.al] !== undefined ? e.al : 'l', b: !!e.b, big: !!e.big, sm: !!e.sm };
       case 'lr': return { k: 'lr', l: t(e.l), r: t(e.r), b: !!e.b, big: !!e.big };
       case 'hr': return { k: 'hr' };
       case 'box': return { k: 'box', s: t(e.s) };
@@ -94,7 +94,7 @@ function construir(docEntrada, opts = {}) {
   raw(ESC, 0x40);            // inicializar
   raw(ESC, 0x74, 0x02);      // CP850
   for (const e of doc) {
-    if (e.k === 'txt') { estilo(e.al, e.b, e.big); for (const r of partir(e.s, cols)) { txt(r); lf(); } }
+    if (e.k === 'txt') { estilo(e.al, e.b, e.big); if (e.sm) raw(ESC, 0x4d, 1); for (const r of partir(e.s, e.sm ? (cols === 48 ? 64 : 42) : cols)) { txt(r); lf(); } if (e.sm) raw(ESC, 0x4d, 0); }   // sm = letra chica (fuente B: 64 o 42 columnas)
     else if (e.k === 'lr') {
       estilo('l', e.b, e.big);
       const l = partir(e.l, Math.max(1, cols - e.r.length - 1)); const ult = l.pop() || '';
