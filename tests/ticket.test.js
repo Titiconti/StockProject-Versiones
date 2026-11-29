@@ -30,6 +30,11 @@ const assert = require('assert'), { web } = require('./helpers.js');
   ev("db.shop.tk={plantilla:'compacta',iibb:'901-123'}"); t = mostrar(venta, 72); assert(/Operación N\.º/.test(t) && !/Ingresos Brutos|901-123|Artículos/.test(t), 'config vieja: se ignora'); ev('TK.set({head:"x"})'); assert(!('plantilla' in A.db().shop.tk) && !('iibb' in A.db().shop.tk), 'al guardar se descartan'); assert(!A.$('#tk_pl') && !A.$('#tk_iibb'), 'sin plantilla ni ingresos brutos en Configuración');
   ev("db.shop.tk={head:'<img src=x onerror=alert(1)>'}"); mostrar(venta, 72); assert(!A.$('#pvb img'), 'el encabezado se escapa');
 
+  // firma del sistema: al final de todos los tickets; en 58 mm solo el nombre
+  ev('db.shop.tk={}');
+  for (const [w, esperado] of [[72, 'Sistema StockProject · stockprojectapp.vercel.app'], [48, 'Sistema StockProject']]) for (const v of [venta, fis]) { mostrar(v, w); const f = A.$('#pvb .fm'); assert(f && f.textContent === esperado && f === A.$('#pvb').lastElementChild, 'firma al final (' + w + ')'); assert(/text-align:center/.test(f.getAttribute('style')) && /font-size:9px/.test(f.getAttribute('style'))); }
+  mostrar(venta, 'a4'); assert(/Sistema StockProject · stockprojectapp\.vercel\.app/.test(A.txt('#pvb')), 'también en A4');
+  ev('db.shop.tk={foot:"Vuelva pronto"}'); mostrar(venta, 72); assert(/Vuelva pronto/.test(A.txt('#pvb')) && A.$('#pvb .fm'), 'la firma no se puede sacar con el pie libre');
   // logo: sin logo no hay imagen; con logo sí; se rechazan los datos no válidos o demasiado grandes
   const png = 'data:image/png;base64,' + 'iVBORw0KGgo='.repeat(4);
   ev(`db.shop.tk={logo:{on:true,size:'g',data:${JSON.stringify(png)}}}`); mostrar(venta, 72); assert(A.$('#pvb img') && /width:100%/.test(A.$('#pvb img').getAttribute('style')), 'logo grande');
