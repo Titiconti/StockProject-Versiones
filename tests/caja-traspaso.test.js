@@ -4,7 +4,7 @@ const assert = require('assert'), { web } = require('./helpers');
   const { w, $, click, set, db, errs } = web();
   const ev = w.eval.bind(w), J = c => JSON.parse(ev('JSON.stringify(' + c + ')'));
   ev(`db.prods.length=0;db.sales.length=0;db.cajas=[];const x={id:db.nid++,name:'Pan',code:'',price:1000,cost:0,min:0,lots:[]};db.prods.push(x);addLot(x,'L',100,'');draw()`);
-  const vender = (pay, n = 1) => { ev(`cart={};cart[${db().prods[0].id}]=${n}`); w.__sinAutoRec = false; ev(`$('#pay').value=${JSON.stringify(pay)}`); click('#cobrar'); };
+  const vender = (pay, n = 1) => { ev(`cart={};cart[${db().prods[0].id}]=${n}`); ev(`$('#pay').value=${JSON.stringify(pay)}`); click('#cobrar'); };
 
   // turno 1: inicial 1000, vende 2 en efectivo + 1 transferencia + 1 débito
   assert(ev("CJ.abrir('1.000,00','Caja 1','').ok"));

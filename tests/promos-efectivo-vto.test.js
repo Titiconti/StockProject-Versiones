@@ -1,10 +1,9 @@
-// v5.7.2: promos/packs con stock real, efectivo con "Recibido" obligatorio y vencimientos/lotes solo si el rubro los usa.
+// v5.7.2: promos/packs con stock real, efectivo con "Recibido" opcional y vencimientos/lotes solo si el rubro los usa.
 const assert = require('assert'), { web } = require('./helpers');
 (async () => {
   const { w, $, click, set, tab, txt, db, errs, d } = web();
   const ev = w.eval.bind(w), P = n => db().prods.find(p => p.name === n), qty = n => P(n).lots.reduce((a, l) => a + l.qty, 0), toast = () => $('#toast').textContent;
   const oculto = el => !!el.closest('.sin-vto') && w.getComputedStyle(el).display === 'none';
-  w.__sinAutoRec = true;   // acá se prueba el efectivo a mano
 
   // ---- Promos ----
   ev(`db.prods.length=0;db.sales.length=0;
@@ -40,14 +39,15 @@ const assert = require('assert'), { web } = require('./helpers');
   assert(ev(`PRM.eliminar(${combo.id}).ok`) && !P('Combo') && P('Café'), 'eliminar la promo no toca los componentes');
   { const V = require('../validar.js'), fn = V.validarDatos || V.validar || Object.values(V).find(f => typeof f === 'function'); const bad = { id: 9, name: 'P', price: 1, tipo: 'promo', comp: [], lots: [] }; assert(fn && typeof fn === 'function', 'validar exporta una función'); void bad; }
 
-  // ---- Efectivo: Recibido obligatorio y >= total ----
+  // ---- Efectivo: el Recibido es opcional; si se escribe tiene que alcanzar ----
   tab('v'); const n0 = db().sales.length, cafeId = cafe;
   click(`#prods .p[data-id="${cafeId}"]`); set('#pay', 'Efectivo'); set('#rec', ''); click('#cobrar');
-  assert.strictEqual(db().sales.length, n0, 'sin recibido no cobra'); assert(!$('#recerr').classList.contains('hide') && /Recibido/.test($('#recerr').textContent), 'error junto al campo');
-  set('#rec', '1000'); click('#cobrar'); assert.strictEqual(db().sales.length, n0, 'recibido menor al total no cobra'); assert(/faltan/.test($('#recerr').textContent) && !$('#recerr').classList.contains('hide'));
+  assert.strictEqual(db().sales.length, n0 + 1, 'sin recibido se cobra igual'); assert.strictEqual(db().sales[n0].rec, undefined, 'sin recibido no se guarda rec'); assert($('#recerr').classList.contains('hide'), 'sin error');
+  click(`#prods .p[data-id="${cafeId}"]`); set('#rec', '1000'); click('#cobrar'); assert.strictEqual(db().sales.length, n0 + 1, 'recibido menor al total no cobra');
+  assert(/menor que el total/.test($('#recerr').textContent) && !$('#recerr').classList.contains('hide'), 'error junto al campo');
   set('#rec', '2000'); assert(/Vuelto/.test(txt('#vuelto')) && $('#recerr').classList.contains('hide'), 'vuelto calculado y error oculto');
-  click('#cobrar'); assert.strictEqual(db().sales.length, n0 + 1, 'con recibido suficiente cobra'); assert.strictEqual(db().sales[n0].total, 1500);
-  click(`#prods .p[data-id="${cafeId}"]`); set('#pay', 'Transferencia'); click('#cobrar'); assert.strictEqual(db().sales.length, n0 + 2, 'otros medios no piden recibido');
+  click('#cobrar'); assert.strictEqual(db().sales.length, n0 + 2, 'con recibido suficiente cobra'); assert.strictEqual(db().sales[n0 + 1].total, 1500); assert.strictEqual(db().sales[n0 + 1].rec, 2000);
+  click(`#prods .p[data-id="${cafeId}"]`); set('#pay', 'Transferencia'); click('#cobrar'); assert.strictEqual(db().sales.length, n0 + 3, 'otros medios no piden recibido');
 
   // ---- Vencimientos por rubro ----
   const vis = () => ({ th: txt('#i thead'), lotes: !!$('#inv [data-l]') });
