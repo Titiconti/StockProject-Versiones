@@ -2626,7 +2626,7 @@ MODS.push(AC.draw);
 // - Preferencias personales de este equipo (no tocan la configuración del negocio): qué avisos ver, ayuda de atajos y animaciones.
 // - Indicador "Guardando…" mientras hay cambios sin confirmar y transiciones breves entre pantallas.
 const AV={K:'sp_prefs_equipo'};
-AV.prefs=()=>{let p={};try{p=JSON.parse(localStorage.getItem(AV.K)||'{}')||{}}catch(e){}return Object.assign({avisos:{vencidos:true,porvencer:true,stock:true,reponer:true,caja:true},atajos:true,anim:true,tema:'',visto:{},tutorial:false},p)};
+AV.prefs=()=>{let p={};try{p=JSON.parse(localStorage.getItem(AV.K)||'{}')||{}}catch(e){}return Object.assign({avisos:{vencidos:true,porvencer:true,stock:true,reponer:true,caja:true,conexiones:true},atajos:true,anim:true,tema:'',visto:{},tutorial:false},p)};
 // Tema: 'claro' | 'oscuro' | 'sistema'. Se guarda en este equipo (sp_prefs_equipo); la marca data-theme de <html> la pone un script
 // del <head> antes del primer cuadro, y acá se mantiene al día. En el programa de escritorio se avisa a la ventana principal.
 AV.TEMAS={sistema:'Según Windows',claro:'Claro',oscuro:'Oscuro'};
@@ -2636,7 +2636,9 @@ AV.aplicarTema=()=>{const t=AV.temaActual(),r=document.documentElement;if(t==='c
 AV.elegirTema=(t,soloLocal)=>{if(!AV.TEMAS[t])return;AV.set(p=>{p.tema=t});try{if(typeof sp!=='undefined'&&sp.tema)sp.tema(t)}catch(e){}
   if(!soloLocal&&typeof AU!=='undefined'&&AU.habilitado&&AU.usuario&&typeof call==='function'){try{Promise.resolve(call('setPrefs',{tema:t==='sistema'?'auto':t})).then(r=>{if(r&&r.ok)AU.usuario.prefs=r.prefs;const s=$('#f_t');if(s)s.value=t==='sistema'?'auto':t}).catch(()=>{})}catch(e){}}};
 AV.set=f=>{const p=AV.prefs();f(p);try{localStorage.setItem(AV.K,JSON.stringify(p))}catch(e){}AV.aplicar();return p};
-AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar'};
+AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA'};
+// Estado de las conexiones (lo verifica el proceso principal al abrir el programa y con «Probar conexión»). Solo lo ve quien administra las conexiones.
+const CX={estado:{mp:null,arca:null}};
 AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   let nv=0,pv=[];if(vtoOn())db.prods.forEach(p=>p.lots.forEach(l=>{if(!l.exp||!l.qty)return;if(l.exp<hoy)nv+=1;else if(l.exp<=en7)pv.push(p.name)}));
   if(nv)o.push({t:'vencidos',k:'v'+nv,cls:'out',txt:`${nv} ${nv===1?'lote vencido':'lotes vencidos'} en el inventario. No se venden: dalos de baja con motivo Vencimiento.`,ir:'e'});
@@ -2647,6 +2649,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   const cj=(db.cajas||[]).filter(c=>verArqueo&&c.cierre&&Math.abs(c.dif)>=0.005&&UT.dk(c.cierre)>=UT.add(UT.hoy(),-7));cj.forEach(c=>o.push({t:'caja',k:'c'+c.id,cls:c.dif<0?'out':'low',txt:`Caja de ${c.user} (${new Date(c.cierre).toLocaleDateString('es-AR')}) cerró con ${c.dif<0?'faltante':'sobrante'} de ${fmt(Math.abs(c.dif))}.`,ir:'k'}));
   (db.cajas||[]).filter(c=>verArqueo&&UT.dk(c.abre)>=UT.add(UT.hoy(),-7)).forEach(c=>{const t=c.traspaso;if(t&&Math.abs(t.dif)>=0.005)o.push({t:'caja',k:'t'+c.id,cls:t.dif<0?'out':'low',txt:`Traspaso de caja: ${c.user} contó ${fmt(c.ini)} y debía haber ${fmt(t.debia)} (diferencia ${fmt(t.dif)}).`,ir:'k'});const n=Object.values(c.arqueo||{}).filter(x=>Math.abs(x.dif)>=0.005).length;if(n)o.push({t:'caja',k:'q'+c.id,cls:'low',txt:`Caja de ${c.user}: el arqueo por medio de pago tiene diferencias en ${n} medio(s).`,ir:'k'})});
   (db.cajas||[]).filter(c=>typeof CJ!=='undefined'&&CJ.vieja(c)).forEach(c=>o.push({t:'caja',k:'a'+c.id,cls:'out',txt:`La caja de ${c.user} quedó abierta desde el ${new Date(c.abre).toLocaleDateString('es-AR')}. Cerrala contando el efectivo.`,ir:'k'}));
+  if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------
@@ -2674,6 +2677,8 @@ html.anim main>section:not(.hide){animation:spIn .16s ease-out}html.anim .p:acti
 AV.aplicar=()=>{const P=AV.prefs();document.documentElement.classList.toggle('anim',!!P.anim);AV.aplicarTema();if(typeof CF!=='undefined'&&CF.sincPrefs)CF.sincPrefs();const h=$('#athelp');if(h)h.classList.toggle('hide',!P.atajos)};
 {let t=null;setInterval(()=>{const g=$('#guard');if(!g)return;if(pending>0){if(!t)t=Date.now();if(Date.now()-t>300)g.classList.remove('hide')}else{t=null;g.classList.add('hide')}},150)}
 AV.aplicar();MODS.push(()=>{AV.draw();AV.aplicar();setTimeout(AV.primeraVez,0)});
+// Carga el estado al abrir y lo actualiza cuando el proceso principal termina una verificación.
+if(typeof KIND!=='undefined'&&KIND==='ipc'&&typeof sp!=='undefined'&&sp.conexiones){const cxAplicar=e=>{CX.estado=e||{mp:null,arca:null};AV.draw()};sp.conexiones.estado().then(cxAplicar).catch(()=>{});sp.conexiones.alCambiar(cxAplicar)}
 </script>
 <script>
 // ===== Panel para ver el negocio desde el celular (desde cualquier lugar, solo consulta) =====
@@ -2818,7 +2823,7 @@ if(MP.ok()){const n=$('#cfg_mp');if(n){n.insertAdjacentHTML('beforeend',`<div cl
   const dec=async(p,ok)=>{const r=await p;if(r&&r.ok)toast(ok);else toast((r&&r.err)||'No se pudo');await MP.cargar();return r};
   $('#mp_m').onchange=()=>$('#mp_cw').classList.toggle('hide',$('#mp_m').value!=='produccion');
   const gd=()=>{const t=$('#mp_t').value;dec(sp.mp.guardar({token:t,modo:$('#mp_m').value,confirmaProduccion:$('#mp_c').checked,posQr:$('#mp_qr').value,terminalId:$('#mp_pt').value,tarjetasPoint:$('#mp_tj').checked}),'Mercado Pago guardado').then(r=>{if(r&&r.ok)$('#mp_t').value=''})};$('#mp_g').onclick=gd;$('#mp_g2').onclick=gd;
-  $('#mp_p').onclick=async()=>{const r=await sp.mp.probar();if(!r||!r.ok)return toast((r&&r.err)||'No se pudo probar');MP.probado=true;MP.pintar();const m=MP.est&&MP.est.modo;toast('Conexión correcta'+(r.pareceDePrueba===true?' (cuenta de prueba)':r.pareceDePrueba===false&&m!=='produccion'?'. OJO: parece una cuenta real y estás en modo prueba':''))};
+  $('#mp_p').onclick=async()=>{const r=await sp.conexiones.verificar('mp');if(!r||!r.ok)return toast((r&&(r.aviso||r.err))||'No se pudo probar');MP.probado=true;MP.pintar();const m=MP.est&&MP.est.modo;toast('Conexión correcta'+(r.pareceDePrueba===true?' (cuenta de prueba)':r.pareceDePrueba===false&&m!=='produccion'?'. OJO: parece una cuenta real y estás en modo prueba':''))};
   $('#mp_b').onclick=async()=>{const r=await sp.mp.terminales();if(!r||!r.ok)return toast((r&&r.err)||'No se pudo buscar');$('#mp_tl').innerHTML=r.terminales.map(t=>`<option value="${esc(t.id)}">${esc(t.modo||'')}</option>`).join('');toast(r.terminales.length?r.terminales.length+' terminal(es): elegí una en el campo':'No hay terminales vinculadas')};
   $('#mp_q').onclick=()=>{if(confirm('¿Desconectar Mercado Pago de este programa?')){MP.probado=false;dec(sp.mp.quitar(),'Mercado Pago desconectado')}};
   $('#mp_guia').onclick=e=>{if(!e.target.closest('#mp_cj_ab'))return;const f=$('#mp_cj');f.classList.toggle('hide');e.target.closest('#mp_cj_ab').setAttribute('aria-expanded',!f.classList.contains('hide'));if(f.classList.contains('hide'))return;
@@ -2948,8 +2953,8 @@ if(FA.ok()){const n=$('#cfg_fa');if(n){n.insertAdjacentHTML('beforeend',`<div cl
   $('#fa_cd').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#fa_csrt').value],{type:'text/plain'}));a.download='stockproject.csr';a.click()};
   $('#fa_crf').onchange=()=>{const f=$('#fa_crf').files[0];if(!f||f.size>20000)return f&&toast('Ese archivo no parece un certificado');const r=new FileReader();r.onload=()=>{$('#fa_crt').value=String(r.result)};r.readAsText(f)};
   $('#fa_cg').onclick=async()=>{const r=await R(sp.arca.cert($('#fa_crt').value,$('#fa_camb').value),'Certificado guardado');if(r&&r.ok)$('#fa_crt').value=''};
-  $('#fa_pr').onclick=async()=>{$('#fa_pr').disabled=true;$('#fa_prr').textContent='Conectando con ARCA…';const r=await sp.arca.probar();$('#fa_pr').disabled=false;FA.probado=!!(r&&r.ok&&r.ptoVtaOk);if(FA.probado)FA.pintar();
-    $('#fa_prr').innerHTML=r.ok?`<span style="color:var(--ok)"><b>Conexión correcta.</b></span> ${r.ptoVtaOk?'El punto de venta está habilitado.':'<span style="color:var(--bad)">'+esc(r.ptoVtaMsg)+'</span>'}${r.ptos&&r.ptos.length?'<br>Puntos de venta en ARCA: '+r.ptos.map(p=>p.nro+(p.bloqueado||p.baja?' (bloqueado)':'')).join(', '):''}`:`<span style="color:var(--bad)">${esc(r.err||'No se pudo conectar')}</span>`};
+  $('#fa_pr').onclick=async()=>{$('#fa_pr').disabled=true;$('#fa_prr').textContent='Conectando con ARCA…';const r=await sp.conexiones.verificar('arca');$('#fa_pr').disabled=false;FA.probado=!!(r&&r.ok);if(FA.probado)FA.pintar();if(r&&r.omitido){$('#fa_prr').innerHTML='<span style="color:var(--bad)">Falta completar la configuración o cargar el certificado.</span>';return}
+    $('#fa_prr').innerHTML=r.ok?`<span style="color:var(--ok)"><b>Conexión correcta.</b></span> Los servidores de ARCA responden, el certificado sirve y el punto de venta está habilitado.${r.aviso?'<br><span style="color:var(--warn)">'+esc(r.aviso)+'</span>':''}`:`<span style="color:var(--bad)">${esc(r.aviso||r.err||'No se pudo conectar')}</span>`};
   const g5=async()=>{const prod=$('#fa_prod').checked;if(prod&&!confirm('Vas a emitir facturas REALES ante ARCA, con validez fiscal. ¿Seguro?'))return;
     await R(sp.arca.config({modo:($$('input[name=fa_modo]').find(r=>r.checked)||{}).value||'manual',ambiente:prod?'produccion':'homologacion'}),prod?'Producción activada: las facturas son reales':'Guardado')};
   $('#fa_g5').onclick=g5;$('#fa_g5p').onclick=g5;

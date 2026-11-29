@@ -321,6 +321,17 @@ app.whenReady().then(() => {
   const admin = (n, f) => ipcMain.handle('mp:' + n, async (e, a) => { if (!permite('usuarios', 'editar')) return { ok: false, err: 'Solo un administrador puede cambiar Mercado Pago' }; usr.audit(quien(), 'mp.' + n); return f(a); });
   admin('guardar', a => mp.guardar(a)); admin('quitar', () => mp.quitar()); admin('probar', () => mp.probar()); admin('terminales', () => mp.terminales()); admin('crearCaja', a => mp.crearCaja(a));
   ipcMain.handle('mp:estado', () => mp.estado());
+  // Verificación automática de Mercado Pago y ARCA al abrir (en segundo plano, sin demorar el arranque) y a mano con «Probar conexión».
+  // Si falla por algo que no es del usuario, se manda un incidente chico al servidor del panel (sin tokens, certificados, CUIT ni datos de clientes).
+  const incidentes = require('./incidentes'), cola = incidentes.crearCola({ archivo: path.join(ud, 'incidentes-pendientes.json'), enviar: incidentes.enviadorHttp({ cred: () => nube.credenciales() }) });
+  const conexiones = require('./conexiones').crear({ mp, arca,
+    internet: async () => { const u = defaults().nube; if (!u) return null; try { const r = await fetch(String(u).replace(/\/+$/, '') + '/salud', { signal: AbortSignal.timeout(4000) }); return r.ok; } catch (x) { return false; } },
+    incidentes: { registrar: async d => { cola.agregar(incidentes.crearIncidente({ ...d, version: app.getVersion() })); return cola.vaciar(); }, reintentar: () => cola.vaciar() },
+    alCambiar: e => { if (win && !win.isDestroyed()) win.webContents.send('conexiones:cambio', e); } });
+  ipcMain.handle('conexiones:estado', () => conSesion() ? conexiones.estado() : { mp: null, arca: null });
+  ipcMain.handle('conexiones:verificar', (e, s) => permite('usuarios', 'editar') ? conexiones.verificar(String(s)) : { ok: false, err: 'Solo un administrador puede probar las conexiones' });
+  ipcMain.on('nube:online', () => { try { cola.vaciar(); } catch (x) {} });
+  { const t = setTimeout(() => { conexiones.verificarTodo().catch(() => {}); }, 6000); if (t.unref) t.unref(); }
   ipcMain.handle('mp:cobrar', (e, a) => permite('ventas', 'crear') ? mp.cobrar(a || {}) : sinVender);
   ipcMain.handle('mp:consultar', (e, o) => permite('ventas', 'crear') ? mp.consultar(String(o)) : sinVender);
   ipcMain.handle('mp:cancelar', (e, o) => permite('ventas', 'crear') ? mp.cancelar(String(o)) : sinVender);
