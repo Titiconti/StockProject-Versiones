@@ -20,9 +20,7 @@ FA.emitir=async(id,receptor,callado)=>{const s=db.sales.find(x=>x.id===id);if(!s
   if(r.ok){v.fe=r.fe;save();draw();if(!callado)toast(FA.nombre(r.fe)+' emitida · CAE '+r.fe.cae)}
   else{v.fe={estado:r.pendiente?'pendiente':'error',err:String(r.err||'').slice(0,300),receptor};save();draw();if(!callado)toast(r.pendiente?'Sin conexión con ARCA: queda pendiente de facturar y se reintenta sola':'No se pudo facturar: '+r.err)}
   return r};
-// Gancho de cobrar: según el modo elegido por el comercio (a pedido / siempre / solo clientes marcados).
-FA.alCobrar=s=>{if(!FA.ok()||!FA.e||!FA.e.listo||!s)return;const c=s.cid?cl$(s.cid):null,m=FA.e.cfg.modo;
-  if(m==='siempre'||(m==='clientes'&&c&&c.facturar))FA.emitir(s.id,FA.receptorDe(c))};
+// El gancho de cobrar (FA.alCobrar: cuándo se factura según el medio de pago) vive en arca-medios.js.
 // Anular o corregir una venta facturada: primero se emite la nota de crédito (mismo tipo, con el comprobante asociado) y recién después se anula como siempre.
 FA.anular=async(s,fix,btn)=>{
   if(!can('anulacion','crear'))return toast('Solo un gerente o un administrador puede anular una venta facturada');
@@ -84,11 +82,10 @@ if(FA.ok()){const n=$('#cfg_fa');if(n){n.insertAdjacentHTML('beforeend',`<div cl
 <h4 style="margin:16px 0 4px">3. Cargar el certificado</h4><div class="form"><div><label for="fa_camb">Es el certificado de</label><select id="fa_camb"><option value="homologacion">Prueba (homologación)</option><option value="produccion">Producción (facturas reales)</option></select></div><div><label for="fa_crf">Archivo .crt</label><input id="fa_crf" type="file" accept=".crt,.pem,.cer,.txt"></div></div>
 <textarea id="fa_crt" rows="4" placeholder="…o pegá acá el contenido del certificado (-----BEGIN CERTIFICATE-----)" style="width:100%;margin-top:6px;font:12px ui-monospace,monospace"></textarea><button class="btn" id="fa_cg" style="margin-top:6px">Guardar certificado</button>
 <h4 style="margin:16px 0 4px">4. Probar la conexión</h4><button class="btn sec" id="fa_pr">Probar con ARCA</button><div id="fa_prr" class="mu" style="margin-top:6px"></div>
-<h4 style="margin:16px 0 4px">5. Cuándo facturar</h4><div class="opt-list"><label class="opt"><input type="radio" name="fa_modo" value="manual"> A pedido: yo toco "Facturar" en cada venta que lo necesite</label><label class="opt"><input type="radio" name="fa_modo" value="siempre"> Siempre: factura automática al cobrar cada venta</label><label class="opt"><input type="radio" name="fa_modo" value="clientes"> Solo a los clientes que marque (en Clientes: "Facturarle siempre")</label></div>
-<button class="btn" id="fa_g5" style="margin-top:8px">Guardar</button></div></div>
+<div id="fa_med"></div></div></div>
 <div class="cfg-peligro" id="fa_pel" role="group" aria-labelledby="fa_pelt"><h3 id="fa_pelt">Zona delicada</h3><p class="mu">Con producción activada, cada factura es real y tiene validez fiscal ante ARCA. Activala solo cuando la prueba salió bien.</p><label class="opt"><input type="checkbox" id="fa_prod"> <b>Producción:</b> emitir facturas reales (si está apagado, son de prueba y no valen)</label><button class="btn sec" id="fa_g5p" style="margin-top:8px">Guardar el modo</button></div>`);
   const L=()=>{const e=FA.e;if(!e)return;const c=e.cfg;$('#fa_adm').classList.toggle('hide',!e.admin);$('#fa_pel').classList.toggle('hide',!e.admin);$('#fa_cuit').value=c.cuit||'';$('#fa_raz').value=c.razon||'';$('#fa_dom').value=c.domicilio||'';$('#fa_ini').value=c.inicio||'';$('#fa_cond').value=c.condIva||'monotributo';$('#fa_pv').value=c.ptoVta||'';$('#fa_al').value=String(c.alicuota||21);$('#fa_alw').classList.toggle('hide',c.condIva!=='ri');
-    $$('input[name=fa_modo]').forEach(r=>r.checked=r.value===c.modo);$('#fa_prod').checked=c.ambiente==='produccion'};
+    if(FA.pintarMedios)FA.pintarMedios();$('#fa_prod').checked=c.ambiente==='produccion'};
   FA.estadoHtml=()=>{const e=FA.e;if(!e)return'';const F=t=>new Date(t).toLocaleDateString('es-AR');
     if(e.listo)return `<div class="tip" style="border-left-color:var(--${e.cfg.ambiente==='produccion'?'ok':'warn'})"><b>Conectado · ${e.cfg.ambiente==='produccion'?'facturas reales':'modo prueba (sin validez fiscal)'}</b><br>CUIT ${esc(e.cfg.cuit)} · punto de venta ${e.cfg.ptoVta} · certificado vigente hasta ${F(e.vence)}${e.vence-Date.now()<30*864e5?' <b style="color:var(--bad)">(vence pronto: pedí uno nuevo)</b>':''}</div>`;
     return `<div class="tip" style="border-left-color:var(--${e.vencido?'bad':'bd'})">${e.vencido?'<b>El certificado venció.</b> Generá un pedido nuevo (paso 2) y cargá el certificado nuevo.':'Todavía no está conectado. Seguí los pasos de abajo.'}</div>`};
@@ -118,8 +115,8 @@ if(FA.ok()){const n=$('#cfg_fa');if(n){n.insertAdjacentHTML('beforeend',`<div cl
   $('#fa_pr').onclick=async()=>{$('#fa_pr').disabled=true;$('#fa_prr').textContent='Conectando con ARCA…';const r=await sp.conexiones.verificar('arca');$('#fa_pr').disabled=false;FA.probado=!!(r&&r.ok);if(FA.probado)FA.pintar();if(r&&r.omitido){$('#fa_prr').innerHTML='<span style="color:var(--bad)">Falta completar la configuración o cargar el certificado.</span>';return}
     $('#fa_prr').innerHTML=r.ok?`<span style="color:var(--ok)"><b>Conexión correcta.</b></span> Los servidores de ARCA responden, el certificado sirve y el punto de venta está habilitado.${r.aviso?'<br><span style="color:var(--warn)">'+esc(r.aviso)+'</span>':''}`:`<span style="color:var(--bad)">${esc(r.aviso||r.err||'No se pudo conectar')}</span>`};
   const g5=async()=>{const prod=$('#fa_prod').checked;if(prod&&!confirm('Vas a emitir facturas REALES ante ARCA, con validez fiscal. ¿Seguro?'))return;
-    await R(sp.arca.config({modo:($$('input[name=fa_modo]').find(r=>r.checked)||{}).value||'manual',ambiente:prod?'produccion':'homologacion'}),prod?'Producción activada: las facturas son reales':'Guardado')};
-  $('#fa_g5').onclick=g5;$('#fa_g5p').onclick=g5;
+    await R(sp.arca.config({ambiente:prod?'produccion':'homologacion'}),prod?'Producción activada: las facturas son reales':'Guardado')};
+  $('#fa_g5p').onclick=g5;
   MODS.push(()=>{if($('#fa')&&CF.sub==='f'&&!$('#g').classList.contains('hide'))FA.pintar()});
   FA.cargar().then(()=>{if(FA.e&&FA.e.listo)draw()});setInterval(()=>FA.reintentar(),6e4);setTimeout(()=>FA.reintentar(),5e3)}}
 

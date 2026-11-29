@@ -23,7 +23,7 @@ const assert = require('assert'), { JSDOM, HTML, until, api } = require('./helpe
   A.click('#fa_csr'); assert(await until(() => !$('#fa_csrb').classList.contains('hide')) && /REQUEST/.test($('#fa_csrt').value));
   $('#fa_crt').value = '-----BEGIN CERTIFICATE-----\nZZ\n-----END CERTIFICATE-----'; A.set('#fa_camb', 'produccion'); A.click('#fa_cg'); assert(await until(() => log.some(l => l[0] === 'cert' && l[2] === 'produccion')));
   A.click('#fa_pr'); assert(await until(() => /Conexión correcta/.test(A.txt('#fa_prr'))));
-  const rad = [...A.d.querySelectorAll('input[name=fa_modo]')].find(r => r.value === 'siempre'); rad.checked = true; A.click('#fa_g5'); assert(await until(() => log.some(l => l[0] === 'config' && l[1].modo === 'siempre' && l[1].ambiente === 'homologacion')), 'modo prueba por defecto, producción solo a mano');
+  assert($('#fa_med .fm_c') && /Todas las ventas se facturan/.test(A.txt('#fa_med')), 'tabla por medio de pago'); A.click('#fa_g5p'); assert(await until(() => log.some(l => l[0] === 'config' && l[1].ambiente === 'homologacion' && !('modo' in l[1]))), 'modo prueba por defecto, producción solo a mano');
   A.tab('v');
 
   // ---- a pedido: botón Facturar en el historial ----

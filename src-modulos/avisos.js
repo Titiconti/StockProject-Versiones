@@ -28,6 +28,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   (db.cajas||[]).filter(c=>verArqueo&&UT.dk(c.abre)>=UT.add(UT.hoy(),-7)).forEach(c=>{const t=c.traspaso;if(t&&Math.abs(t.dif)>=0.005)o.push({t:'caja',k:'t'+c.id,cls:t.dif<0?'out':'low',txt:`Traspaso de caja: ${c.user} contó ${fmt(c.ini)} y debía haber ${fmt(t.debia)} (diferencia ${fmt(t.dif)}).`,ir:'k'});const n=Object.values(c.arqueo||{}).filter(x=>Math.abs(x.dif)>=0.005).length;if(n)o.push({t:'caja',k:'q'+c.id,cls:'low',txt:`Caja de ${c.user}: el arqueo por medio de pago tiene diferencias en ${n} medio(s).`,ir:'k'})});
   (db.cajas||[]).filter(c=>typeof CJ!=='undefined'&&CJ.vieja(c)).forEach(c=>o.push({t:'caja',k:'a'+c.id,cls:'out',txt:`La caja de ${c.user} quedó abierta desde el ${new Date(c.abre).toLocaleDateString('es-AR')}. Cerrala contando el efectivo.`,ir:'k'}));
   if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
+  if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------
