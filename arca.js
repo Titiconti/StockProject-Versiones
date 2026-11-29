@@ -194,9 +194,12 @@ module.exports = function ({ archivo, proteger, desproteger, post, ahora = () =>
     if (orig && (orig.amb !== c.ambiente || orig.emisor.cuit !== c.cuit)) return { ok: false, err: 'La factura se emitió en otro ambiente o CUIT: no se puede anular desde la configuración actual' };
     const rr = receptorOk(orig ? orig.receptor : v.receptor); if (rr.err) return { ok: false, err: rr.err };
     const total = r2(v.total); if (!(total > 0)) return { ok: false, err: 'La venta no tiene importe para facturar' };
-    const amb = c.ambiente, k = amb + ':' + (orig ? 'nc:' : '') + v.id, previo = (d0.jr || {})[k];
+    // Nota de crédito parcial (devolución de algunos ítems): importe propio, nunca más que la factura; cada una tiene su clave (.ncKey) para no repetirse.
+    const parcial = !!(orig && v.parcial), tot0 = orig ? r2((orig.neto || 0) + (orig.iva || 0)) : 0;
+    if (parcial && (!(tot0 > 0) || total > tot0 + 0.005)) return { ok: false, err: 'La nota de crédito no puede superar el importe de la factura' };
+    const amb = c.ambiente, k = amb + ':' + (orig ? 'nc:' : '') + v.id + (v.ncKey ? '.' + String(v.ncKey).replace(/[^\w-]/g, '') : ''), previo = (d0.jr || {})[k];
     if (previo && previo.estado === 'ok') return { ok: true, fe: previo.fe, repetido: true };   // ya se facturó: nunca otro número
-    const r = rr.r, tipo = orig ? NOTA_CREDITO[orig.tipo] : tipoDe(c, r), imp = orig ? { total, neto: orig.neto, iva: orig.iva, alicuotaId: orig.alicuotaId || 0 } : importes(c, total, tipo);
+    const r = rr.r, tipo = orig ? NOTA_CREDITO[orig.tipo] : tipoDe(c, r), imp = orig ? (parcial ? (() => { const neto = r2(orig.neto * total / tot0); return { total, neto, iva: r2(total - neto), alicuotaId: orig.alicuotaId || 0 }; })() : { total, neto: orig.neto, iva: orig.iva, alicuotaId: orig.alicuotaId || 0 }) : importes(c, total, tipo);
     if (tipo === 1 && r.docTipo !== 80) return { ok: false, err: 'La factura A necesita el CUIT del cliente' };
     const guardarJr = x => { const n = leer(), jr = { ...(n.jr || {}) }; if (x) jr[k] = x; else delete jr[k]; escribir({ ...n, jr }); };
     try {

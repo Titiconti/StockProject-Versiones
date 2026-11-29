@@ -197,7 +197,7 @@ CJ.yaDevuelto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=
 CJ.yaDevueltoMonto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=CJ.r2((m[x.i]||0)+x.m)}));return m};
 CJ.netoLinea=(s,i)=>{const lin=x=>x.tot!=null?x.tot:x.qty*x.price,suma=s.items.reduce((a,x)=>a+lin(x),0);return CJ.r2(lin(i)*(suma>0?s.total/suma:1))};   // lo que realmente pagó la línea (con descuentos)
 // pedido: { [índice de línea]: cantidad en unidad de stock }. Devuelve { items:[{i,q,m}], monto } o { err }.
-CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anulada'};if(s.fe&&s.fe.cae)return{err:'Esa venta tiene factura de ARCA: anulala (se emite la nota de crédito)'};if(s.pay==='Cuenta corriente')return{err:'Esa venta quedó en cuenta corriente: no hay efectivo que devolver'};
+CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anulada'};if(s.pay==='Cuenta corriente')return{err:'Esa venta quedó en cuenta corriente: no hay efectivo que devolver'};
   const ya=CJ.yaDevuelto(s),yaM=CJ.yaDevueltoMonto(s),items=[];let monto=0;
   for(const [k,v] of Object.entries(pedido||{})){const idx=+k,i=s.items[idx],q=+v;if(!i||!isFinite(q)||q<0)return{err:'Cantidad inválida'};if(q===0)continue;
     const vendido=CJ.stockDe(i),resto=CJ.r2(vendido-(ya[idx]||0));if(q>resto+0.0005)return{err:'No se puede devolver más de lo vendido ('+i.name+': quedan '+(UT.esKg(i)?UT.kg3(resto):resto)+')'};
@@ -213,11 +213,12 @@ CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Nec
   c.movs[c.movs.length-1].venta=s.id;
   d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
   (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
+  if(typeof FA!=='undefined'&&FA.alDevolver)FA.alDevolver(s,s.devs[s.devs.length-1]);   // venta facturada: la devolución genera su nota de crédito
   ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
   save();return{ok:true,monto:d.monto,items:d.items}};
 CJ.formDevolver=(ventaId)=>{if(!CJ.abierta())return toast('Abrí tu caja para devolver efectivo');if(!CJ.puedeDevolver())return;
   const F=x=>new Date(x).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
-  if(!ventaId){const L=db.sales.filter(s=>!s.void&&s.pay!=='Cuenta corriente'&&!(s.fe&&s.fe.cae)).slice(-40).reverse();
+  if(!ventaId){const L=db.sales.filter(s=>!s.void&&s.pay!=='Cuenta corriente'&&true).slice(-40).reverse();
     return CJ.ov(`<h3>Devolver una venta</h3><p class="mu" style="margin-top:0">Elegí la venta. La devolución es siempre en efectivo y sale de tu caja.</p><div class="wrap"><table><tbody>${L.map(s=>`<tr><td>N.º ${String(s.id).padStart(6,'0')}<br><span class="mu">${F(s.date)}</span></td><td style="white-space:normal">${esc(s.items.map(i=>UT.cantTxt(i)+'× '+i.name).join(', '))}</td><td class="n"><b>${fmt(s.total)}</b></td><td><button class="btn sec" data-cjv="${s.id}">Elegir</button></td></tr>`).join('')||'<tr><td class="mu">No hay ventas para devolver.</td></tr>'}</tbody></table></div><div style="margin-top:10px"><button class="btn sec" data-cjx="1">Cancelar</button></div>`)}
   const s=db.sales.find(x=>x.id===ventaId);if(!s)return;const ya=CJ.yaDevuelto(s);
   CJ.ov(`<h3>Devolver · venta N.º ${String(s.id).padStart(6,'0')}</h3><p class="mu" style="margin-top:0">${F(s.date)} · ${esc(s.pay)} · ${fmt(s.total)}. Escribí cuánto devuelve el cliente de cada producto.</p>

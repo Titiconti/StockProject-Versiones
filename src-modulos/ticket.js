@@ -39,13 +39,13 @@ TK.html=(s,sh,d)=>{const c=TK.cfg(),fis=TK.fiscal(s),f=fis?s.fe:null,e=f&&f.emis
   const vuelto=s.pay==='Efectivo'&&s.rec>0?tkFila('Recibido',fmt(s.rec))+tkFila('Vuelto',fmt(Math.max(0,Math.round((s.rec-s.total)*100)/100))):'';
   const fecha=d.toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
   return `${TK.logoHtml()}<div style="text-align:center"><b style="font-size:15px">${esc(sh.n||'StockProject')}</b>${comercio.filter(Boolean).map(x=>'<br>'+x).join('')}${c.head?'<br>'+tkLineas(c.head):''}</div><hr>`
-  +(fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
+  +(s.nc?(fis?tkTitulo('NOTA DE CRÉDITO '+esc(f.letra||''),'N.º '+esc(fa?FA.num(f):'')+(s.orig&&fa?'<br>Comprobante asociado:<br>'+esc(FA.nombre(s.orig)):'')):tkTitulo('COMPROBANTE DE DEVOLUCIÓN','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0'))):fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
   +tkFila('Fecha',fecha)+(cli?tkFila('Cliente',cli):'')+(fis&&dc&&fa?'<div style="font-size:11px">'+esc(FA.COND[rc.condIva]||'')+'</div>':'')+'<hr>'
   +s.items.map(TK.item).join('')+'<hr>'
   +(ah>0?tkFila('Subtotal',fmt(sub))+tkFila('Descuento'+(s.disc?' '+s.disc+' %':''),'-'+fmt(ah)):'')
   +(f&&f.iva>0?tkFila('Neto gravado',fmt(f.neto))+tkFila('IVA',fmt(f.iva)):'')
   +`<div class="r tt" style="font-size:18px;font-weight:700;margin:4px 0"><span>TOTAL</span><span>${fmt(s.total)}</span></div><hr>`
-  +tkFila('Pago',esc(s.pay))+vuelto+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
+  +(s.nc?tkFila('Devolución','En efectivo'):tkFila('Pago',esc(s.pay))+vuelto)+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
   +(fa?FA.transpBloque(s):'')
   +(fis&&fa?FA.pie(s):'')+'<hr>'
   +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`+TK.firmaHtml(sh.w)};// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----
