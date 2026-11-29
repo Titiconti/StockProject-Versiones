@@ -42,7 +42,7 @@ $('#fg').closest('.form').insertAdjacentHTML('afterend',`<details class="dt" id=
 PX.vis=()=>{$$('#pxo [data-cap]').forEach(x=>{const c=x.dataset.cap;x.classList.toggle('hide',c==='control'?!(PX.on('series')||PX.on('variantes')):!PX.on(c));if(x.tagName==='OPTION'){x.hidden=!PX.on(c);x.disabled=!PX.on(c)}});
   {const rb=PX.rubro();if(rb){fn.placeholder='Ej.: '+rb.ej;$('#px_cat').placeholder=rb.cats[0]?'Ej.: '+rb.cats[0]:'Opcional'}
   }
-  $('#px_cats').innerHTML=[...new Set([...db.prods.map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  $('#px_cats').innerHTML=[...new Set([...db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>p.cat).filter(Boolean),...((PX.rubro()||{}).cats||[])])].sort().map(c=>`<option value="${esc(c)}">`).join('');
   const u=$('#px_u').value,c=$('#px_ctl').value,lq=fs.previousElementSibling,ll=fl.previousElementSibling;
   if(lq)lq.textContent=c==='variantes'?'Cantidad (se carga en cada variante)':u==='kg'?($('#px_bal').value>0?'Cantidad a ingresar (baldes)':'Cantidad a ingresar (kg)'):'Cantidad a ingresar';if(ll)ll.textContent=c==='serie'?'N.º de serie (uno por unidad, separados por coma)':'N.º de lote (opcional)';
   fs.disabled=c==='variantes';fp.disabled=!!editId&&typeof HL!=='undefined'&&!HL.puedePrecios();{const g=u==='kg'&&$('#px_bal').value>0;$('#px_u').querySelector('option[value=kg]').textContent=g?'Balde (se cuenta en baldes)':'Peso (precio por kg)';fp.previousElementSibling.textContent=g?'Precio ('+MON+')':u==='kg'?'Precio por kg ('+MON+')':'Precio de venta ('+MON+')'}
