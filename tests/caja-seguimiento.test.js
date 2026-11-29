@@ -82,9 +82,9 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
   const sB = stock('Pan'), sQ = stock('Queso'); const vc = vender({ [P('Combo').id]: 2 }); assert(stock('Pan') === sB - 4 && stock('Queso') === sQ - 200);
   r = J(`CJ.devolver(${vc.id},{0:1},'Combo roto')`); assert(r.ok && r.monto === 2500 && stock('Pan') === sB - 2 && stock('Queso') === sQ - 100, 'devuelve uno de los dos combos: ' + stock('Pan') + '/' + stock('Queso'));
   r = J(`CJ.devolver(${vc.id},{0:1},'El otro')`); assert(r.ok && stock('Pan') === sB && stock('Queso') === sQ, 'devueltos los dos: el stock queda como antes');
-  // no se devuelve: venta anulada, en cuenta corriente, con factura
+  // no se devuelve: venta anulada o en cuenta corriente (la facturada sí: devuelve y genera su nota de crédito)
   const vz = vender({ [P('Pan').id]: 1 }); ev(`db.sales.find(s=>s.id===${vz.id}).void=true`); assert(ev(`CJ.devolver(${vz.id},{0:1},'x').err`)); ev(`db.sales.find(s=>s.id===${vz.id}).void=false;db.sales.find(s=>s.id===${vz.id}).pay='Cuenta corriente'`); assert(/cuenta corriente/.test(ev(`CJ.devolver(${vz.id},{0:1},'x').err`)));
-  ev(`db.sales.find(s=>s.id===${vz.id}).pay='Efectivo';db.sales.find(s=>s.id===${vz.id}).fe={cae:'123'}`); assert(/factura/.test(ev(`CJ.devolver(${vz.id},{0:1},'x').err`))); ev(`delete db.sales.find(s=>s.id===${vz.id}).fe`);
+  ev(`db.sales.find(s=>s.id===${vz.id}).pay='Efectivo';db.sales.find(s=>s.id===${vz.id}).fe={cae:'123'}`); assert(!ev(`CJ.calcDev(db.sales.find(s=>s.id===${vz.id}),{0:1}).err`), 'una venta facturada sí se puede devolver: genera su nota de crédito'); ev(`delete db.sales.find(s=>s.id===${vz.id}).fe`);
   // Actividad y pantalla
   assert(ev("AC.lista().some(x=>/Devolución en efectivo/.test(x.acc))"), 'queda en Actividad'); assert(ev("AC.lista().some(x=>x.acc==='Devolución en efectivo (stock devuelto)'&&/venta N/.test(x.txt))"));
   const vu = vender({ [P('Pan').id]: 4 }); assert(ev(`CJ.devolver(${vu.id},{0:1},'Primera').ok`)); const stockU = stock('Pan');
