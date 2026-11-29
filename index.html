@@ -156,7 +156,7 @@ details.card>summary{font-weight:700;cursor:pointer;padding:2px 0;list-style:non
 
 <div data-sub="n" class="cfg-pane" role="region" aria-labelledby="cfg_t_n">
 <h2 id="cfg_t_n">Mi negocio</h2><p class="mu cfg-i">Cómo se llama tu comercio, a qué se dedica y con qué empresas y monedas trabajás.</p>
-<div class="card" id="cfg_datos" data-kw="nombre direccion telefono ticket comprobante comercio"><h3>Datos del comercio</h3><p class="mu cfg-e">Aparecen en el ticket que le das al cliente.</p><div class="form" style="margin:0"><div><label for="shn">Nombre</label><input id="shn"></div><div><label for="sha">Dirección</label><input id="sha"></div><div><label for="sht">Teléfono</label><input id="sht"></div><div><button class="btn" id="ss">Guardar</button></div></div></div>
+<div class="card" id="cfg_datos" data-kw="nombre direccion telefono ticket comprobante comercio"><h3>Datos del comercio</h3><p class="mu cfg-e">Aparecen en el ticket que le das al cliente.</p><div class="form"><div class="f2"><label for="shn">Nombre del comercio</label><input id="shn" autocomplete="off"></div><div><label for="sht">Teléfono</label><input id="sht" autocomplete="off"></div><div class="f2"><label for="sha">Dirección</label><input id="sha" autocomplete="off"></div></div><div class="cfg-acc"><button class="btn" id="ss">Guardar</button></div></div>
 <div class="card" id="g_neg" data-kw="rubro encuesta tipo de comercio pais moneda horario"><h3>Tu rubro y cómo trabajás</h3><p class="mu cfg-e">El programa se adapta a lo que elijas: qué te pregunta al cargar un producto, qué avisos ves y qué cuadros tiene el Inicio.</p><p id="g_res" class="mu"></p><button class="btn" id="g_enc">Completar o repetir la encuesta</button></div>
 <div id="cfg_emp" data-kw="empresas sucursales monedas tipo de cambio cotizacion datos fiscales"><h3 class="cfg-gt">Empresas y monedas</h3><div id="g_m"></div></div>
 </div>
@@ -3062,7 +3062,7 @@ TM.IC={h:'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',v:'M4 5h2l2
   o:'M2 6h11v10H2zM13 9h4l4 4v3h-8M6.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',f:'M3 7a2 2 0 0 1 2-2h13v4M3 7v10a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2M16.5 14h.01',
   a:'M3 17l6-6 4 4 8-8M15 7h6v6',e:'M12 3 21 8v8l-9 5-9-5V8zM8.5 12.5 12 16l3.5-3.5M12 16V9',g:'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M19 12l2-1.2-2-3.5-2.3.7-1.7-1L14.5 4.5h-5L9 7l-1.7 1L5 7.3l-2 3.5L5 12l-2 1.2 2 3.5 2.3-.7 1.7 1 .5 2.5h5l.5-2.5 1.7-1 2.3.7 2-3.5z',
   w:'M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2',
-  u:'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4',k:'M3 13h18v7H3zM5 13l2-8h10l2 8M10 17h4',z:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',hl:'M7 12.5a5.5 5.5 0 1 1 10 0M5.5 12.5h13M7.2 12.5 12 22l4.8-9.5'};
+  u:'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4',k:'M3 13h18v7H3zM5 13l2-8h10l2 8M10 17h4',z:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',hl:'M7 12.5a5.5 5.5 0 1 1 10 0M5.5 12.5h13M7.2 12.5 12 22l4.8-9.5',hz:'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2'};
 TM.css=`
 @font-face{font-family:"Chivo";src:url(data:font/woff2;base64,${typeof SP_FUENTE!=='undefined'?SP_FUENTE:''}) format("woff2");font-weight:300 700;font-display:swap}
 :root{--bg:#F4F6FA;--card:#fff;--tx:#14213A;--mu:#5F6B7E;--bd:#E2E7F0;--ac:#2447F9;--act:#fff;--ok:#0E9F6E;--bad:#D92D20;--warn:#B45309;--ink:#12233D;--ink2:#1B3157;--sh:0 1px 2px rgba(18,35,61,.05),0 10px 28px -14px rgba(18,35,61,.18);--r:14px;--ease:cubic-bezier(.2,.8,.2,1)}
@@ -3153,6 +3153,24 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 .cfg-r{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}.cfg-r:hover{border-color:var(--ac)}.cfg-r .mu{font-size:13px}
 .cfg-flash{animation:cfgFlash 1.6s ease-out}@keyframes cfgFlash{0%,35%{box-shadow:0 0 0 3px var(--ac)}100%{box-shadow:var(--sh)}}
 #sg_ed .grid{grid-template-columns:1fr}
+/* Configuración legible: etiqueta arriba, columnas de 230 px como mínimo (nada se pisa en 1366 ni en 1920), espaciado parejo */
+.cfg{grid-template-columns:240px minmax(0,1fr);gap:36px}.cfg-pane{max-width:1040px}
+.cfg-pane>h2,.cfg-rt{font-size:26px;margin-bottom:6px}.cfg-i{font-size:15px;margin:0 0 22px;max-width:72ch}
+.cfg-pane .card,.cfg-peligro{max-width:none;margin:0 0 20px;padding:22px 24px}
+.cfg-pane .card>h3,.cfg-peligro>h3{margin:0 0 4px;font-size:17px}.cfg-e{font-size:14px;margin:0 0 16px;max-width:76ch}
+.cfg-pane .form{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px 22px;align-items:start;margin:0 0 8px}
+.cfg-pane .form>div{min-width:0}.cfg-pane .form>div:has(>button:only-child){align-self:end}
+.cfg-pane label{display:block;font-size:13.5px;font-weight:600;color:var(--tx);margin:0 0 6px}
+.cfg-pane input:not([type=checkbox]):not([type=radio]):not([type=file]),.cfg-pane select{padding:10px 12px;min-height:42px;font-size:14.5px}
+.cfg-pane textarea{padding:10px 12px;font-size:14.5px;min-height:84px;resize:vertical;width:100%}
+.cfg-pane input[type=checkbox],.cfg-pane input[type=radio]{width:18px;height:18px;accent-color:var(--ac)}
+.cfg-pane .form>div>p,.cfg-pane .form small{font-size:13px;color:var(--mu);margin:6px 0 0;line-height:1.45}
+.cfg-pane .btn{min-height:40px}.cfg-acc{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cfg-pane .f2{grid-column:span 2}
+.cfg-pane .cfg-gt{margin:26px 0 10px;font-size:18px}
+@media(max-width:560px){.cfg-pane .f2{grid-column:auto}}
+/* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
+#k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
+#k th,#k td{white-space:normal;overflow-wrap:anywhere;padding:9px 7px;font-size:13px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap;overflow-wrap:normal}
 ::placeholder{color:var(--mu);opacity:1}
 .tag{color:color-mix(in srgb,var(--ok) 78%,var(--tx))}.tag.low{color:color-mix(in srgb,var(--warn) 78%,var(--tx))}.tag.out{color:color-mix(in srgb,var(--bad) 78%,var(--tx))}.p em{color:color-mix(in srgb,var(--ac) 85%,var(--tx))}
 #cf_av .opt,#g_tabs .opt,#g_ws .opt{border:0;padding:5px 2px;margin:0}
