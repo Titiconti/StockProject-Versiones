@@ -4,7 +4,7 @@
 // - Preferencias personales de este equipo (no tocan la configuración del negocio): qué avisos ver, ayuda de atajos y animaciones.
 // - Indicador "Guardando…" mientras hay cambios sin confirmar y transiciones breves entre pantallas.
 const AV={K:'sp_prefs_equipo'};
-AV.prefs=()=>{let p={};try{p=JSON.parse(localStorage.getItem(AV.K)||'{}')||{}}catch(e){}return Object.assign({avisos:{vencidos:true,porvencer:true,stock:true,reponer:true,caja:true},atajos:true,anim:true,tema:'',visto:{},tutorial:false},p)};
+AV.prefs=()=>{let p={};try{p=JSON.parse(localStorage.getItem(AV.K)||'{}')||{}}catch(e){}return Object.assign({avisos:{vencidos:true,porvencer:true,stock:true,reponer:true,caja:true,conexiones:true},atajos:true,anim:true,tema:'',visto:{},tutorial:false},p)};
 // Tema: 'claro' | 'oscuro' | 'sistema'. Se guarda en este equipo (sp_prefs_equipo); la marca data-theme de <html> la pone un script
 // del <head> antes del primer cuadro, y acá se mantiene al día. En el programa de escritorio se avisa a la ventana principal.
 AV.TEMAS={sistema:'Según Windows',claro:'Claro',oscuro:'Oscuro'};
@@ -14,7 +14,9 @@ AV.aplicarTema=()=>{const t=AV.temaActual(),r=document.documentElement;if(t==='c
 AV.elegirTema=(t,soloLocal)=>{if(!AV.TEMAS[t])return;AV.set(p=>{p.tema=t});try{if(typeof sp!=='undefined'&&sp.tema)sp.tema(t)}catch(e){}
   if(!soloLocal&&typeof AU!=='undefined'&&AU.habilitado&&AU.usuario&&typeof call==='function'){try{Promise.resolve(call('setPrefs',{tema:t==='sistema'?'auto':t})).then(r=>{if(r&&r.ok)AU.usuario.prefs=r.prefs;const s=$('#f_t');if(s)s.value=t==='sistema'?'auto':t}).catch(()=>{})}catch(e){}}};
 AV.set=f=>{const p=AV.prefs();f(p);try{localStorage.setItem(AV.K,JSON.stringify(p))}catch(e){}AV.aplicar();return p};
-AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar'};
+AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA'};
+// Estado de las conexiones (lo verifica el proceso principal al abrir el programa y con «Probar conexión»). Solo lo ve quien administra las conexiones.
+const CX={estado:{mp:null,arca:null}};
 AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   let nv=0,pv=[];if(vtoOn())db.prods.forEach(p=>p.lots.forEach(l=>{if(!l.exp||!l.qty)return;if(l.exp<hoy)nv+=1;else if(l.exp<=en7)pv.push(p.name)}));
   if(nv)o.push({t:'vencidos',k:'v'+nv,cls:'out',txt:`${nv} ${nv===1?'lote vencido':'lotes vencidos'} en el inventario. No se venden: dalos de baja con motivo Vencimiento.`,ir:'e'});
@@ -27,6 +29,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   (db.cajas||[]).filter(c=>typeof CJ!=='undefined'&&CJ.vieja(c)).forEach(c=>o.push({t:'caja',k:'a'+c.id,cls:'out',txt:`La caja de ${c.user} quedó abierta desde el ${new Date(c.abre).toLocaleDateString('es-AR')}. Cerrala contando el efectivo.`,ir:'k'}));
   // Observaciones que dejó el empleado sobre su cierre (no cambian ningún importe): las ve quien ve el arqueo, salvo las propias.
   (db.cajas||[]).filter(c=>verArqueo&&c.cierre&&(c.observaciones||[]).length&&UT.dk(c.cierre)>=UT.add(UT.hoy(),-14)).forEach(c=>{const u=c.observaciones[c.observaciones.length-1];if(typeof CJ!=='undefined'&&u.uid===CJ.yo().uid&&u.uid)return;o.push({t:'caja',k:'o'+c.id+'-'+c.observaciones.length,cls:'low',txt:`${u.user} dejó una observación sobre su cierre del ${new Date(c.cierre).toLocaleDateString('es-AR')}: «${u.txt}».`,ir:'k'})});
+  if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------
@@ -54,3 +57,5 @@ html.anim main>section:not(.hide){animation:spIn .16s ease-out}html.anim .p:acti
 AV.aplicar=()=>{const P=AV.prefs();document.documentElement.classList.toggle('anim',!!P.anim);AV.aplicarTema();if(typeof CF!=='undefined'&&CF.sincPrefs)CF.sincPrefs();const h=$('#athelp');if(h)h.classList.toggle('hide',!P.atajos)};
 {let t=null;setInterval(()=>{const g=$('#guard');if(!g)return;if(pending>0){if(!t)t=Date.now();if(Date.now()-t>300)g.classList.remove('hide')}else{t=null;g.classList.add('hide')}},150)}
 AV.aplicar();MODS.push(()=>{AV.draw();AV.aplicar();setTimeout(AV.primeraVez,0)});
+// Carga el estado al abrir y lo actualiza cuando el proceso principal termina una verificación.
+if(typeof KIND!=='undefined'&&KIND==='ipc'&&typeof sp!=='undefined'&&sp.conexiones){const cxAplicar=e=>{CX.estado=e||{mp:null,arca:null};AV.draw()};sp.conexiones.estado().then(cxAplicar).catch(()=>{});sp.conexiones.alCambiar(cxAplicar)}

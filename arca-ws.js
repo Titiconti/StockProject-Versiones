@@ -18,7 +18,7 @@ const tag = (x, n) => { const t = tags(x, n); return t.length ? t[0] : null; };
 const lista = (x, n, campos) => tags(x, n).map(b => Object.fromEntries(campos.map(c => [c, tag(b, c)])));
 
 class ErrorArca extends Error { constructor(msg, extra) { super(msg); this.name = 'ErrorArca'; Object.assign(this, extra); } }
-class SinConexion extends ErrorArca { constructor(msg) { super(msg || 'No hay conexión con ARCA. Probá de nuevo en un rato.', { sinConexion: true }); } }
+class SinConexion extends ErrorArca { constructor(msg, extra) { super(msg || 'No hay conexión con ARCA. Probá de nuevo en un rato.', { sinConexion: true, ...extra }); } }   // extra: { red: true } si ni llegó a ARCA · { http: 5xx } si ARCA respondió con error
 
 // Mensajes en criollo para los fallos más comunes.
 function criollo(msg) {
@@ -53,10 +53,10 @@ module.exports = function ({ post, ahora = () => Date.now(), timeoutMs = 25000 }
   // post(url, {soapAction, body, timeoutMs}) -> { status, text }. Si la red falla, tira (se traduce a SinConexion).
   async function enviar(url, soapAction, body) {
     let r;
-    try { r = await post(url, { soapAction, body, timeoutMs }); } catch (e) { throw new SinConexion('No hay conexión con ARCA (' + String((e && e.message) || e).slice(0, 80) + '). La factura queda pendiente y se reintenta sola.'); }
+    try { r = await post(url, { soapAction, body, timeoutMs }); } catch (e) { throw new SinConexion('No hay conexión con ARCA (' + String((e && e.message) || e).slice(0, 80) + '). La factura queda pendiente y se reintenta sola.', { red: true }); }
     const falla = tag(r.text, 'faultstring');
     if (falla) throw new ErrorArca(criollo(unesc(falla)), { fault: true });
-    if (r.status >= 500 || !r.text) throw new SinConexion('ARCA no respondió bien (error ' + r.status + '). La factura queda pendiente y se reintenta sola.');
+    if (r.status >= 500 || !r.text) throw new SinConexion('ARCA no respondió bien (error ' + r.status + '). La factura queda pendiente y se reintenta sola.', { http: r.status });
     return r.text;
   }
 
@@ -108,7 +108,15 @@ module.exports = function ({ post, ahora = () => Date.now(), timeoutMs = 25000 }
     return { ok: false, rechazo: true, err: criollo(msgs.join(' · ') || 'ARCA rechazó el comprobante'), errores: [...errores, ...obs] };
   }
 
-  return { login, ultimoAutorizado, consultar, puntosVenta, tiposComprobante, solicitarCae };
+  // FEDummy: estado de los servidores de ARCA (no necesita credencial ni emite nada).
+  async function dummy(amb) {
+    const x = await enviar(URLS[amb].wsfe, NS + 'FEDummy', sobre('<ar:FEDummy/>', NS));
+    const r = { app: tag(x, 'AppServer'), db: tag(x, 'DbServer'), auth: tag(x, 'AuthServer') };
+    if (!r.app || !r.db || !r.auth) throw new ErrorArca('FEDummy devolvió una respuesta que no se entiende', { inesperada: true });
+    return r;
+  }
+
+  return { login, dummy, ultimoAutorizado, consultar, puntosVenta, tiposComprobante, solicitarCae };
 };
 module.exports.URLS = URLS;
 module.exports.armarTra = armarTra;

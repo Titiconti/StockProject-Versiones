@@ -529,6 +529,9 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
         var e2 = c.estado === 'aplicado' ? eti('ok', 'Aplicado') : c.estado === 'rechazado' ? eti('mal', 'Rechazado') : eti('avi', 'Pendiente');
         return fila(txt(c.n), plata(c.visto) + ' → ' + plata(c.precio) + (c.estado === 'rechazado' && c.motivo ? ' · ' + txt(c.motivo) : '') + (c.estado === 'pendiente' ? ' · espera al local' : ''), e2);
       })));
+      // Promos y packs: no son stock (no tienen existencias propias); se listan aparte, sin stock.
+      var promos = lista(foto().promos);
+      if (promos.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Promos'), h('p', { class: 'nota', style: 'margin:2px 0 6px' }, 'No tienen existencias propias: dependen de los productos que incluyen.'), promos.map(function (p) { return fila(txt(p.n) || 'Promo', 'Precio ' + plata(p.precio)); })));
       var hist = lista(foto().baldes);
       if (hist.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Últimos baldes cargados'), hist.slice(-5).reverse().map(function (b) { return h('div', { class: 'det' }, (b.fecha ? fecha(Date.parse(b.fecha), fmt.fh) : '') + ' · ' + txt(b.n) + ' · ' + (b.t === 'ingreso' ? 'Entró ' : 'Quedó en ') + baldes(b) + (b.usuario ? ' · ' + txt(b.usuario) : '')); })));
       // Heladería: primero los gustos (baldes), después los envases, y el resto.

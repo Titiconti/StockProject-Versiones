@@ -399,8 +399,50 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     return json(res, 200, { ok: true });
   }
 
-  // ---------- Panel del comercio ----------
-  // Devuelve { k, s } de la sesión válida para ese comercio, o null.
+  // ---------- Incidentes: avisos automáticos del programa cuando una conexión (Mercado Pago, ARCA) falla por algo que no es del usuario ----------
+  // POST /api/incidente (token de instalación): guarda UN registro chico por incidente (id repetido = el mismo, no se duplica). Nunca se guardan
+  // tokens, certificados, claves, CUIT completo ni datos de clientes: el mensaje se sanitiza acá también, por si una versión vieja del programa no lo hizo.
+  // GET /api/incidentes (solo ADMIN_TOKEN, nunca desde el subdominio de un comercio): los últimos incidentes, para revisarlos rápido.
+  const INC_POR_HORA = 30, INC_LIMITE = 4096, INC_INDICE_MAX = 500, INC_ID = /^[a-f0-9]{24}$/, INC_CORTO = /^[\w.\-]{1,40}$/;
+  function sanitizarInc(s, max = 200) {
+    return String(s == null ? '' : s)
+      .replace(/-----BEGIN[\s\S]*?(?:-----END[^-]*-----|$)/g, '[certificado]').replace(/Bearer\s+[\w.~+\/=\-]+/gi, 'Bearer [token]')
+      .replace(/\b(?:APP_USR|TEST|TG|spn)[-_][\w\-]{6,}/gi, '[token]').replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, '[email]')
+      .replace(/\b\d{2}-?\d{8}-?\d\b/g, '[cuit]').replace(/[A-Za-z]:\\[^\s'"]*/g, '[ruta]').replace(/(?:^|\s)\/(?:home|Users|var|tmp|etc)\/[^\s'"]*/g, ' [ruta]')
+      .replace(/\b[A-Za-z0-9_+\/=\-]{24,}\b/g, '[dato]').replace(/\b\d{7,}\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, max);
+  }
+  async function incidente(req, res) {
+    if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
+    const c = await instalacion(req, res); if (!c) return;
+    if (await sumarIntento('incidente|' + c.id, 60 * 60 * 1000) > INC_POR_HORA) { req.resume(); return json(res, 429, { error: 'Demasiados avisos seguidos. Se reintenta solo.' }); }
+    const b = await leerJson(req, INC_LIMITE);
+    const corto = k => { const v = b[k]; if (typeof v !== 'string' || !INC_CORTO.test(v)) throw new ErrorHttp(400, `"${k}" no es válido`); return v; };
+    if (typeof b.id !== 'string' || !INC_ID.test(b.id)) throw new ErrorHttp(400, '"id" no es válido');
+    const f = Date.parse(b.fecha);
+    const reg = { id: b.id, comercio: c.id, v: corto('v'), servicio: corto('servicio'), tipo: corto('tipo'), codigo: corto('codigo'), msg: sanitizarInc(b.msg),
+      fecha: Number.isFinite(f) && Math.abs(f - ahora()) < 400 * 24 * 3600 * 1000 ? new Date(f).toISOString() : iso(), recibido: iso() };
+    if (!await almacen.crearSiNo('incidente:' + c.id + ':' + reg.id, JSON.stringify(reg))) return json(res, 200, { ok: true, repetido: true });
+    let idx = []; try { idx = JSON.parse(await almacen.leer('incidentes:indice') || '[]'); } catch (e) {}
+    idx.unshift(c.id + ':' + reg.id); await almacen.escribir('incidentes:indice', JSON.stringify(idx.slice(0, INC_INDICE_MAX)));
+    console.log(`[incidente] ${c.id} ${reg.servicio}/${reg.tipo}/${reg.codigo} v${reg.v}`);
+    return json(res, 200, { ok: true });
+  }
+  async function incidentesAdmin(req, res) {
+    if (req.method !== 'GET') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'GET' }); }
+    const kf = 'admin|' + ipDe(req);
+    if (await intentos(kf, FALLOS_VENTANA) >= FALLOS_MAX) { req.resume(); return json(res, 429, { error: 'Demasiados intentos. Probá más tarde.' }); }
+    const t = bearer(req);
+    if (!t || !igual(t, adminToken)) { await sumarIntento(kf, FALLOS_VENTANA); req.resume(); return json(res, 401, { error: 'No autorizado' }); }
+    req.resume();
+    const limite = Math.min(200, Math.max(1, parseInt(new URL(req.url, 'http://x').searchParams.get('limite'), 10) || 50));
+    let idx = []; try { idx = JSON.parse(await almacen.leer('incidentes:indice') || '[]'); } catch (e) {}
+    const filas = await almacen.leerVarios(idx.slice(0, limite).map(i => 'incidente:' + i));
+    const lista = filas.filter(Boolean).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
+    const nombres = new Map(); for (const id of new Set(lista.map(x => x.comercio))) { const c = await porId(id); nombres.set(id, c ? c.nombre : ''); }
+    return json(res, 200, lista.map(x => ({ ...x, nombre: nombres.get(x.comercio) || '' })));
+  }
+
+  // ---------- Panel del comercio ----------  // Devuelve { k, s } de la sesión válida para ese comercio, o null.
   async function sesionDe(req, c) {
     const t = cookieSesion(req);
     if (!t) return null;
@@ -528,12 +570,14 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (ruta === '/ingesta/ack') return ackPrecios(req, res);
     if (ruta === '/registro') return registro(req, res);
     if (ruta === '/clave-instalacion') return claveInstalacion(req, res);
+    if (ruta === '/api/incidente') return incidente(req, res);
 
     const sub = subDe(req);
     if (ruta === '/admin' || ruta.startsWith('/admin/')) {
       if (sub !== null) { req.resume(); return json(res, 404, { error: 'No existe' }); }   // nunca desde el subdominio de un comercio
       return admin(req, res, ruta);
     }
+    if (ruta === '/api/incidentes') { if (sub !== null) { req.resume(); return json(res, 404, { error: 'No existe' }); } return incidentesAdmin(req, res); }
     const esApi = ruta === '/api' || ruta.startsWith('/api/');
     if (!esApi && ruta !== '/') { req.resume(); return json(res, 404, { error: 'No existe' }); }
     let c = null;

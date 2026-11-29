@@ -61,7 +61,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   assert.deepStrictEqual([P('Viejo').balde, kg('Viejo')], [1, 1500], '7,5 kg con balde de 5 kg = 1,5 baldes');
   ev('HL.migrar();HL.migrar()'); assert.strictEqual(kg('Viejo'), 1500, 'migrar dos veces no cambia nada'); assert.strictEqual(ev(`HL.baldes(db.prods.find(p=>p.name==='Viejo'))`), 1.5);
   tab('i'); assert(/Viejo\s*1,5 baldes/.test(txt('#hl_ib')), 'se ve 1,5 baldes'); assert(!/\bkg\b|\bg\b|gramos|kilo/i.test(txt('#hl_ib') + txt('#hl_gl') + txt('#hl_hl')), 'ni kilos ni gramos en los baldes');
-  assert(/Viejo[\s\S]*1,5 baldes/.test(txt('#inv')) && !/Viejo[^\n]*\bkg\b/.test(txt('#inv')), 'Inventario muestra baldes, no kg');  click(`#inv [data-e="${P('Viejo').id}"]`); assert(/Balde/.test($('#px_u option[value=kg]').textContent) && !/kg/.test($('#px_u option[value=kg]').textContent + $('#fp').previousElementSibling.textContent + $('#fs').previousElementSibling.textContent), 'la ficha de un gusto no habla de kg'); tab('i');
+  assert(!/Viejo/.test(txt('#inv')) && /Viejo[\s\S]*1,5 baldes/.test(txt('#hl_ib')), 'Inventario muestra el gusto en baldes en su sección, no en la tabla de productos');  click(`#hl_ib [data-hed="${P('Viejo').id}"]`); assert(/Balde/.test($('#px_u option[value=kg]').textContent) && !/kg/.test($('#px_u option[value=kg]').textContent + $('#fp').previousElementSibling.textContent + $('#fs').previousElementSibling.textContent), 'la ficha de un gusto no habla de kg'); tab('i');
   // ---- eliminar gustos y tamaños, vincular envases, heladerías ya configuradas sin envase ----
   ev("db.prods.push({id:db.nid++,name:'Sin vaso',code:'',price:500,cost:0,min:0,tipo:'tamano',cat:'Tamaños',lots:[]});draw()");
   tab('v'); assert.strictEqual($(`#prods .p[data-id="${P('Sin vaso').id}"]`).disabled, false, 'un tamaño sin envase vinculado se vende como antes');
@@ -85,7 +85,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   // ---- precio de gustos en Inventario y eliminar un envase vinculado ----
   ev("db.prods.push({id:db.nid++,name:'Envase tmp',code:'',price:0,cost:0,min:0,cat:'Envases',lots:[{id:db.lid++,n:'L',qty:5,exp:''}]},{id:db.nid++,name:'Tam tmp',code:'',price:900,cost:0,min:0,tipo:'tamano',cat:'Tamaños',lots:[]});db.prods.find(p=>p.name==='Tam tmp').env=db.prods.find(p=>p.name==='Envase tmp').id;draw()");
   tab('i');
-  const rowG = [...w.document.querySelectorAll('#inv tr')].find(r => /Chocolate/.test(r.textContent)); assert(/—/.test(rowG.children[3].textContent) && !/\$/.test(rowG.children[3].textContent), 'Precio de un gusto: —');
+  assert(![...w.document.querySelectorAll('#inv tr')].some(r => /Chocolate/.test(r.textContent)), 'los gustos no figuran en la tabla de productos');
   const eb = `#inv [data-d="${P('Envase tmp').id}"]`; click(eb); assert(/Tam tmp usa este envase y va a quedar sin control de stock/.test(toast()), 'avisa antes de confirmar'); assert(P('Envase tmp'));
   click(eb); assert(!P('Envase tmp'), 'se elimina el envase'); assert.strictEqual(P('Tam tmp').env, undefined, 'el tamaño queda sin vincular');
   ev('document.querySelector("#masmenu button[data-t=hl]").click()'); assert(/Tam tmp\s*Sin envase vinculado/.test(txt('#hl_tl')), 'se ve Sin envase vinculado'); assert($(`#hl_tl [data-te="${P('Tam tmp').id}"]`).options[0].textContent.includes('Elegí un envase'), 'con acceso para vincular otro');
@@ -94,7 +94,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   // ---- permiso de precios ----
   ev("AU.habilitado=true;AU.usuario={id:2,rol:'empleado',user:'luis',nombre:'Luis'};AU.permisos={ventas:['ver','crear'],inventario:['ver'],productos:['ver','crear','editar']};draw()");
   assert.strictEqual(ev('HL.puedePrecios()'), false); ev('document.querySelector("#masmenu button[data-t=hl]").click()'); assert.strictEqual($('#hl_tl [data-tp]').disabled, true, 'precios bloqueados en la tabla de tamaños');
-  tab('i'); click(`#inv [data-e="${P('Chocolate').id}"]`); assert.strictEqual($('#fp').disabled, true, 'el campo precio queda bloqueado'); $('#fp').disabled = false; set('#fp', '9999'); click('#fg');
+  tab('i'); click(`#hl_ib [data-hed="${P('Chocolate').id}"]`); assert.strictEqual($('#fp').disabled, true, 'el campo precio queda bloqueado'); $('#fp').disabled = false; set('#fp', '9999'); click('#fg');
   assert(/Solo el gerente/.test(toast()) && P('Chocolate').price === 0, 'ni siquiera forzando el campo');
   ev("AU.usuario.rol='gerente';draw()"); assert.strictEqual(ev('HL.puedePrecios()'), true); ev("AU.habilitado=false;draw()");
 

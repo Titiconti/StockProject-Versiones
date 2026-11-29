@@ -62,7 +62,7 @@ function crear({ getCfg, setCfg, proteger, desproteger, leer = () => '', http = 
   const estado = () => { const c = conf(); return { configurado: !!c.token, modo: c.modo || 'prueba', posQr: c.posQr || '', terminalId: c.terminalId || '', fin: c.fin || '', puedeQr: !!(c.token && c.posQr), puedePoint: !!(c.token && c.terminalId), tarjetasPoint: !!c.tarjetasPoint, puedeTarjetas: !!(c.token && c.terminalId && c.tarjetasPoint) }; };
 
   async function pedir(metodo, ruta, body, cab = {}) {
-    const t = token(); if (!t) return { ok: false, err: 'Falta conectar Mercado Pago en Configuración' };
+    const t = token(); if (!t) return { ok: false, sinToken: true, err: 'Falta conectar Mercado Pago en Configuración' };
     const ac = new AbortController(), timer = setTimeout(() => ac.abort(), espera);
     try {
       const r = await http(API + ruta, { method: metodo, signal: ac.signal, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...cab }, body: body ? JSON.stringify(body) : undefined });
