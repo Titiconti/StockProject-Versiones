@@ -212,6 +212,7 @@ CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Nec
   const m=CJ.mov('egreso',d.monto,motivo+' (venta N.º '+String(s.id).padStart(6,'0')+')','devolucion');if(m.err)return m;
   c.movs[c.movs.length-1].venta=s.id;
   d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
+  db.devsN=(db.devsN||0)+1;   // contador barato para invalidar los totales por cliente
   (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
   if(typeof FA!=='undefined'&&FA.alDevolver)FA.alDevolver(s,s.devs[s.devs.length-1]);   // venta facturada: la devolución genera su nota de crédito
   ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
