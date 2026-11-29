@@ -36,7 +36,7 @@ const assert = require('assert'), { web } = require('./helpers');
   assert.strictEqual(sale.cid, 1); assert.strictEqual(sale.cname, 'Kiosco La Esquina'); assert.strictEqual(sale.disc, 10); assert.strictEqual(sale.pay, 'Cuenta corriente'); assert.strictEqual(sale.total, 5040);
   assert.deepStrictEqual([sale.items[0].price, sale.items[0].lp, sale.items[0].cost, sale.items[0].qty], [2520, 2800, 2000, 2]);
   assert.strictEqual(db().prods.find(p => p.id === 1).lots.reduce((a, l) => a + l.qty, 0), 24 - 3, 'descontó el stock');
-  assert(!$('#pv').classList.contains('hide') && /Cliente: Kiosco La Esquina/.test(txt('#pvb')) && /Descuento aplicado: 10 %/.test(txt('#pvb')), 'ticket con cliente y descuento'); click('#pvc');
+  assert(!$('#pv').classList.contains('hide') && /Cliente\s*Kiosco La Esquina/.test(txt('#pvb')) && /Descuento\s*10 %/.test(txt('#pvb')), 'ticket con cliente y descuento'); click('#pvc');
   assert.strictEqual($('#cl').value, '', 'después de cobrar vuelve a venta particular'); assert(!/Kiosco/.test(txt('#clchip')));
   // cuenta corriente sin cliente: bloqueado
   click('#prods .p'); w.eval("$('#occ').hidden=false;$('#occ').disabled=false"); $('#pay').value = 'Cuenta corriente'; click('#cobrar'); assert(/Elegí un cliente/.test($('#toast').textContent)); assert.strictEqual(db().sales.length, 2); click('#vaciar');

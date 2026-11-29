@@ -27,7 +27,7 @@ const FALLOS_MAX = 20, FALLOS_VENTANA = 60 * 1000;
 // La PC envía cada 30 s solo si hubo cambios (y un latido cada 5 min): 60 en 10 min alcanza para dos PCs con margen.
 const INGESTA_MAX = 60, INGESTA_VENTANA = 10 * 60 * 1000;
 // Envíos por diferencias (/ingesta/ops): la PC manda uno por cambio (mínimo 3 s entre envíos) y un latido cada 10 min.
-const COBROS_POR_MINUTO = 20, PRECIOS_POR_MINUTO = 20, OPS_MAX = 300, LIMITE_OPS = 1024 * 1024, UMBRAL_AVISO_USO = 70;
+const HORARIOS_POR_MINUTO = 30, COBROS_POR_MINUTO = 20, PRECIOS_POR_MINUTO = 20, OPS_MAX = 300, LIMITE_OPS = 1024 * 1024, UMBRAL_AVISO_USO = 70;
 // "ver" que ve el panel: opaco (no deja contar cuántos envíos hubo). La respuesta de /api/ver puede guardarse 1 s en la caché de la CDN.
 const CACHE_VER = 'public, max-age=0, s-maxage=1, stale-while-revalidate=1';
 // Alta automática desde el programa (sin la clave de administración, que nunca va en el instalador): limitada por IP
@@ -75,7 +75,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   //   lim:<límite>:<ventana> contadores atómicos de intentos.
   // Formato viejo (hasta 5.6.x): "comercios" (lista) y "sesiones" (objeto) enteros. Se copian una vez al formato nuevo y
   // se dejan como estaban (por si hubiera que volver a la versión anterior). "version-datos" = '2' marca la mudanza hecha.
-  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op };
+  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op, hon: id => 'horn:' + id, hor: (id, n) => 'hor:' + id + ':' + n, hopid: (id, op) => 'hopid:' + id + ':' + op };
   // estado:<id> cambia en cada envío (aparte de los datos fijos): seq (fotos), inst+ultOp (diferencias), ver (cambia con cada dato
   // nuevo) y modo ('foto' = documento único de las versiones viejas; 'dif' = base:<id> + vd:<id>:<día> con las ventas de cada día).
   const fijos = c => { const r = { ...c }; CAMPOS_ESTADO.forEach(k => delete r[k]); return r; };
@@ -422,7 +422,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     return kf;
   }
   async function api(req, res, ruta, c) {
-    const metodos = { '/api/login': 'POST', '/api/logout': 'POST', '/api/clave': 'POST', '/api/datos': 'GET', '/api/ver': 'GET', '/api/precio': 'POST', '/api/cobro': 'POST' };
+    const metodos = { '/api/login': 'POST', '/api/logout': 'POST', '/api/clave': 'POST', '/api/datos': 'GET', '/api/ver': 'GET', '/api/precio': 'POST', '/api/cobro': 'POST', '/api/horario': 'POST' };
     if (!metodos[ruta]) { req.resume(); return json(res, 404, { error: 'No existe' }); }
     if (req.method !== metodos[ruta]) { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: metodos[ruta] }); }
     if (!c) { req.resume(); return json(res, 404, { error: 'Comercio no encontrado' }); }
@@ -470,6 +470,13 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       const r = await datos.crearCobro(c, await leerJson(req, LIMITE_CHICO));
       return json(res, r.repetido ? 200 : 201, { cobro: r.cobro, repetido: r.repetido });
     }
+    // POST /api/horario { opId, op:'celda'|'copiar', ... }: el dueño cambia un turno o copia la semana; queda pendiente hasta que la PC lo aplica.
+    if (ruta === '/api/horario') {
+      if (!c.activo || !(await sesionDe(req, c))) { req.resume(); return json(res, 401, { error: 'Sesión no válida' }); }
+      if (await sumarIntento('horario|' + c.id, 60 * 1000) > HORARIOS_POR_MINUTO) { req.resume(); return json(res, 429, { error: 'Demasiados cambios seguidos. Esperá un minuto.' }); }
+      const r = await datos.crearHorario(c, await leerJson(req, LIMITE_CHICO));
+      return json(res, r.repetido ? 200 : 201, { pedido: r.pedido, repetido: r.repetido });
+    }
     // GET /api/ver y /api/datos (la sesión ya pudo validarse antes, con menos lecturas: req.spSesion)
     if (!c.activo || !(req.spSesion || await sesionDe(req, c))) return json(res, 401, { error: 'Sesión no válida' });
     if (ruta === '/api/ver') {
@@ -481,8 +488,8 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     let foto = 'null';
     try { foto = await datos.leerFoto(c); }
     catch (e) { console.error(`[datos] foto ilegible de ${c.id}`); foto = 'null'; }
-    const cambios = c.cmdv > 0 ? await datos.leerCambios(c) : [], cobros = c.cmdv > 0 ? await datos.leerCobros(c) : [], t = ahora(), viejo = !c.ultimaSync || foto === 'null' || t - Date.parse(c.ultimaSync) > FRESCURA_MS;
-    return json(res, 200, `{"negocio":${JSON.stringify({ nombre: c.nombre })},"foto":${foto},"ultimaSync":${JSON.stringify(foto === 'null' ? null : c.ultimaSync)},"ahora":${JSON.stringify(new Date(t).toISOString())},"desactualizado":${viejo},"ver":${JSON.stringify(verDe(c))},"cambios":${JSON.stringify(cambios)},"cobros":${JSON.stringify(cobros)}}`);
+    const cambios = c.cmdv > 0 ? await datos.leerCambios(c) : [], cobros = c.cmdv > 0 ? await datos.leerCobros(c) : [], pedidosHorario = c.cmdv > 0 ? await datos.leerHorarios(c) : [], t = ahora(), viejo = !c.ultimaSync || foto === 'null' || t - Date.parse(c.ultimaSync) > FRESCURA_MS;
+    return json(res, 200, `{"negocio":${JSON.stringify({ nombre: c.nombre })},"foto":${foto},"ultimaSync":${JSON.stringify(foto === 'null' ? null : c.ultimaSync)},"ahora":${JSON.stringify(new Date(t).toISOString())},"desactualizado":${viejo},"ver":${JSON.stringify(verDe(c))},"cambios":${JSON.stringify(cambios)},"cobros":${JSON.stringify(cobros)},"pedidosHorario":${JSON.stringify(pedidosHorario)}}`);
   }
   // Sesión primero (GET sesión + MGET comercio/estado = 2 comandos): se evita buscar el comercio por su dirección (1 más).
   // Si algo no cuadra devuelve null y el pedido sigue por el camino de siempre, con los mismos errores.

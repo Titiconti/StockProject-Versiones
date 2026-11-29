@@ -52,3 +52,10 @@ PCEL.cobros=info=>{if(!info||!Array.isArray(info.pays))return;
   if(info.revision)toast('Hay '+info.revision+' cobro(s) del celular para revisar: la deuda cambió en el local');
   if(!document.querySelector('.ov'))draw()};
 if(ED&&sp.cobrosCel)sp.cobrosCel.alCambiar(PCEL.cobros);
+// Horarios cambiados desde el celular: la PC ya los guardó (proceso principal); se trae la planificación nueva a la ventana para no pisarla al guardar.
+PCEL.horarios=info=>{if(!info||!info.horarios)return;
+  db.horarios=info.horarios;if(Array.isArray(info.horariosCel))db.horariosCel=info.horariosCel;
+  if(typeof info.rev==='number'){rev=info.rev;db.rev=info.rev}
+  if(info.aplicados)toast('Horarios actualizados desde el celular ('+info.aplicados+')');
+  if(!document.querySelector('.ov'))draw()};
+if(ED&&sp.horariosCel)sp.horariosCel.alCambiar(PCEL.horarios);

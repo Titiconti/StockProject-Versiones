@@ -4,7 +4,7 @@
 // El proveedor de un producto es el de su último pedido (igual que en Reposición). Requiere permiso de editar y eliminar productos (no cajeros).
 const PM={st:{pct:'',alc:'todos',val:'',vista:null},MIN:-90,MAX:500};
 PM.redondear=(v,orig)=>Number.isInteger(orig)?Math.round(v):Math.round(v*100)/100;
-PM.cats=()=>[...new Set(db.prods.map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
+PM.cats=()=>[...new Set(db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))).map(p=>(p.cat||'').trim()).filter(Boolean))].sort();
 PM.provs=()=>[...new Set(RP.prov().values())].sort();
 // Calcula sin modificar nada. Devuelve {err} o {pct,items:[{id,name,antes,despues}],omitidos}.
 PM.calc=(pct,alc,val)=>{pct=typeof pct==='number'?pct:UT.num(pct);

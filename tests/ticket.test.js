@@ -7,26 +7,27 @@ const assert = require('assert'), { web } = require('./helpers.js');
 
   // no fiscal: leyenda, n° de operación, decimal con unidad, descuento, vuelto
   let t = mostrar(venta, 72);
-  assert(/COMPROBANTE DE PAGO\s*Documento no válido como factura/.test(t) && /Operación N\.º\s*000077/.test(t), 'leyenda y n° de operación');
-  assert(/0,350 kg x Queso/.test(t) && /\$\s?12\.000,00\/kg/.test(t), 'cantidad decimal con unidad y precio por kg: ' + t);
-  assert(/Descuento aplicado\s*-\$\s?400/.test(t) && /Subtotal/.test(t), 'descuento claro');
-  assert(/Recibido\s*\$\s?10\.000/.test(t) && /Vuelto\s*\$\s?2\.800/.test(t), 'vuelto en efectivo');
+  assert(/COMPROBANTE DE PAGO\s*No válido como factura\s*Operación N\.º\s*000077/.test(t) && !/Documento/.test(t), 'leyenda en una línea y n° de operación');
+  assert(/Queso\s*\$\s?4\.200,00\s*0,350 kg x \$\s?12\.000,00\/kg/.test(t) && /Alfajor\s*\$\s?3\.000,00\s*2 x \$\s?1\.500,00/.test(t), 'una línea por producto y detalle chico solo si no es 1 o es por peso: ' + t); assert(!/Yerba|1 x/.test(t), 'cantidad 1: sin segunda línea');
+  assert(/Descuento\s*-\$\s?400/.test(t) && /Subtotal/.test(t), 'descuento claro');
+  assert(/Pago\s*Efectivo\s*Recibido\s*\$\s?10\.000,00\s*Vuelto\s*\$\s?2\.800/.test(t) && /TOTAL\s*\$\s?7\.200/.test(t), 'pago, recibido y vuelto juntos');
   assert(!/CAE/.test(t), 'sin CAE');
 
-  assert.strictEqual((t.match(/Gracias por su compra/g) || []).length, 1, 'agradecimiento por defecto una sola vez'); assert.strictEqual((t.match(/no válido como factura/g) || []).length, 1, 'leyenda una sola vez');
+  assert.strictEqual((t.match(/Gracias por su compra/g) || []).length, 1, 'agradecimiento por defecto una sola vez'); assert.strictEqual((t.match(/No válido como factura/gi) || []).length, 1, 'leyenda una sola vez');
   // fiscal: CAE + QR, sin la leyenda de "no válido"
   const fis = { ...venta, pay: 'Mercado Pago', fe: { estado: 'ok', letra: 'B', ptoVta: 1, nro: 5, cae: '70000000000001', vto: '20261201', fecha: '20261128', amb: 'produccion', receptor: { docTipo: 99, docNro: '0', condIva: 5 }, emisor: { razon: 'Heladería SA', cuit: '20111111112', condIva: 'ri' }, qr: 'x' } };
-  ev('FA.qrC["70000000000001"]=\'<svg id="qrfake"></svg>\''); ev("db.shop.tk={iibb:'901-123'}");
+  ev('FA.qrC["70000000000001"]=\'<svg id="qrfake"></svg>\'');
   t = mostrar(fis, 72);
-  assert(/CAE: 70000000000001/.test(t) && A.$('#pvb #qrfake') && !/COMPROBANTE DE PAGO/.test(t) && !/no válido como factura/.test(t), 'fiscal con CAE, QR y sin leyenda');
-  assert(/Ingresos Brutos: 901-123/.test(t), 'IIBB en el bloque fiscal');
+  assert(/FACTURA B\s*N\.º\s*0001-00000005/.test(t) && /CAE: 70000000000001/.test(t) && A.$('#pvb #qrfake') && !/COMPROBANTE DE PAGO/.test(t) && !/no válido como factura/i.test(t), 'fiscal con número, CAE, QR y sin leyenda: ' + t);
+  assert(/Heladería SA/.test(t) && /CUIT: 20111111112/.test(t) && /Cliente\s*Consumidor final/.test(t), 'datos del emisor y del cliente');
 
-  // 58 y 80 mm, completa y compacta
+  // 58 y 80 mm
   ev('db.shop.tk={}');
   for (const [w, mm] of [[48, '56mm'], [72, '80mm']]) { mostrar(venta, w); assert.strictEqual(A.$('#pvb').style.width, mm, 'ancho ' + mm); }
-  ev("db.shop.tk={cuit:'20-1-2',iva:'Monotributo',iibb:'5',inicio:'01/01/2020',head:'Hola\\nMundo',foot:'Vuelva pronto',plantilla:'completa'}");
-  t = mostrar(venta, 72); assert(!/Gracias por su compra/.test(t) && /CUIT: 20-1-2/.test(t) && /Monotributo/.test(t) && /Ingresos Brutos: 5/.test(t) && /Inicio de actividades: 01\/01\/2020/.test(t) && /Hola/.test(t) && /Vuelva pronto/.test(t) && /Artículos/.test(t), 'completa con datos');
-  ev("db.shop.tk.plantilla='compacta'"); const c = mostrar(venta, 72); assert(!/CUIT/.test(c) && !/Artículos/.test(c) && c.length < t.length, 'compacta más corta');
+  ev("db.shop.tk={cuit:'20-1-2',iva:'Monotributo',inicio:'01/01/2020',head:'Hola\\nMundo',foot:'Vuelva pronto'}");
+  t = mostrar(venta, 72); assert(!/Gracias por su compra/.test(t) && /CUIT: 20-1-2/.test(t) && /Monotributo/.test(t) && /Inicio de actividades: 01\/01\/2020/.test(t) && /Hola/.test(t) && /Vuelva pronto/.test(t) && !/Artículos/.test(t), 'con datos del comercio');
+  // configuración vieja (plantilla compacta, ingresos brutos): se ignora sin romper nada
+  ev("db.shop.tk={plantilla:'compacta',iibb:'901-123'}"); t = mostrar(venta, 72); assert(/Operación N\.º/.test(t) && !/Ingresos Brutos|901-123|Artículos/.test(t), 'config vieja: se ignora'); ev('TK.set({head:"x"})'); assert(!('plantilla' in A.db().shop.tk) && !('iibb' in A.db().shop.tk), 'al guardar se descartan'); assert(!A.$('#tk_pl') && !A.$('#tk_iibb'), 'sin plantilla ni ingresos brutos en Configuración');
   ev("db.shop.tk={head:'<img src=x onerror=alert(1)>'}"); mostrar(venta, 72); assert(!A.$('#pvb img'), 'el encabezado se escapa');
 
   // logo: sin logo no hay imagen; con logo sí; se rechazan los datos no válidos o demasiado grandes
@@ -49,7 +50,7 @@ const assert = require('assert'), { web } = require('./helpers.js');
 
   // pantalla de configuración
   assert(A.$('#cfg_ticket') && A.$('#tk_prev'), 'tarjeta en Configuración');
-  A.set('#tk_pl', 'compacta'); A.set('#tk_foot', 'Gracias!'); assert.strictEqual(ev('db.shop.tk.plantilla'), 'compacta'); assert(/Gracias!/.test(A.txt('#tk_prev')), 'vista previa en vivo');
+  A.set('#tk_foot', 'Gracias!'); assert(/Gracias!/.test(A.txt('#tk_prev')), 'vista previa en vivo');
   assert.deepStrictEqual(A.errs, []);
   console.log('ticket: ok'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

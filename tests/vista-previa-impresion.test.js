@@ -11,7 +11,7 @@ const run=async(desktop)=>{const{w,printed}=boot(desktop),d=w.document,$=s=>d.qu
  click('#prods .p:not([disabled])');click('#cobrar');await wait(150);assert($('#pv').classList.contains('hide'));assert.strictEqual(printed.length,0);
  // cobrar CON la tilde: muestra la vista previa y NO imprime todavía
  $('#prt').checked=true;click('#prods .p:not([disabled])');click('#cobrar');await wait(150);
- assert(!$('#pv').classList.contains('hide'),'muestra la vista previa');assert(/TOTAL/.test($('#pvb').textContent)&&/StockProject/.test($('#pvb').textContent)&&/no válido como factura/.test($('#pvb').textContent));
+ assert(!$('#pv').classList.contains('hide'),'muestra la vista previa');assert(/TOTAL/.test($('#pvb').textContent)&&/StockProject/.test($('#pvb').textContent)&&/no válido como factura/i.test($('#pvb').textContent));
  assert.strictEqual(printed.length,0,'no imprime sin confirmar');
  // "No imprimir" cierra y no imprime
  click('#pvc');assert($('#pv').classList.contains('hide'));await wait(150);assert.strictEqual(printed.length,0);

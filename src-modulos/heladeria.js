@@ -10,12 +10,23 @@ HL.cfg=()=>db.cfg.hel||{};
 HL.esGusto=p=>!!p&&p.unidad==='kg'&&p.balde>0;
 HL.gustos=()=>db.prods.filter(HL.esGusto);
 HL.tamanos=()=>db.prods.filter(p=>p.tipo==='tamano');
+// Lo propio de la heladería (tamaños de precio fijo, gustos por balde y los envases vinculados a un tamaño) solo se ve en los rubros que la usan.
+// En otro rubro (por ejemplo, quedó de una prueba anterior) se oculta mientras esté vacío; con precio, stock o ventas se deja visible para no perder nada.
+HL.envaseDeTamano=p=>p.cat==='Envases'&&db.prods.some(t=>t.tipo==='tamano'&&t.env===p.id);
+HL.propio=p=>!!p&&(p.tipo==='tamano'||HL.esGusto(p)||HL.envaseDeTamano(p));
+HL._vend=null;HL.vendido=id=>{if(!HL._vend||HL._vend.db!==db||HL._vend.n!==db.sales.length){const s=new Set();db.sales.forEach(v=>(v.items||[]).forEach(i=>s.add(i.id)));HL._vend={db,n:db.sales.length,s}}return HL._vend.s.has(id)};
+HL.usado=p=>p.price>0||tot(p)>0||HL.vendido(p.id);
+HL.fuera=p=>!HL.on()&&HL.propio(p)&&!HL.usado(p);
+HL.visibles=()=>db.prods.filter(p=>!HL.fuera(p));
 // Solo administrador y gerente cambian precios (lo vuelve a controlar el proceso principal en usuarios.js).
 HL.puedePrecios=()=>!AU.habilitado||!HL.on()||(['admin','gerente'].includes((AU.usuario||{}).rol)&&can('productos','editar'));
 HL.puedeStock=()=>can('productos','editar');
 HL.baldes=p=>tot(p)/1000;
 // Datos de la v5.7.0 (`balde` = kg por balde y stock en gramos) pasan una sola vez a baldes sin perder la cantidad. Idempotente: con `balde:1` no hace nada.
-HL.migrar=()=>{(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
+// Ya no existe la categoría "Tamaños": los tamaños (cucurucho, 1/4, 1/2, 1 kg) pasan a la categoría de los helados, con su precio, envase y ventas intactos. Idempotente.
+HL.catHelados=()=>{const g=(db.prods||[]).find(p=>HL.esGusto(p)&&p.cat);return g?g.cat:'Helado'};
+HL.migrarCat=()=>{(db.prods||[]).forEach(p=>{if(p.tipo==='tamano'&&p.cat==='Tamaños')p.cat=HL.catHelados()})};
+HL.migrar=()=>{HL.migrarCat();(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
 // Se muestra redondeado al medio balde (0,5 · 1 · 1,5); los gramos reales siguen guardados.
 HL.fmtB=b=>{const r=Math.round(b*4)/4;return r===0&&b>0?'menos de 0,25':PX.coma(r,2)};
 HL.pedir=p=>HL.baldes(p)<(HL.cfg().pedir||1);
@@ -38,7 +49,7 @@ HL.ajustar=(id,baldes)=>{const p=db.prods.find(x=>x.id===id),b=PX.num(baldes);if
 // ---------- Tamaños de precio fijo ----------
 HL.nuevoTamano=(nombre,precio)=>{nombre=String(nombre||'').trim().slice(0,60);precio=precio===''||precio==null?0:PX.num(precio);
   if(!nombre)return{err:'Escribí el nombre del tamaño'};if(db.prods.some(p=>norm(p.name)===norm(nombre)))return{err:'Ese nombre ya existe'};if(!(precio>=0))return{err:'Precio inválido'};
-  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:'Tamaños',lots:[]};db.prods.push(p);save();return{ok:true,p}};
+  const p={id:db.nid++,name:nombre,code:'',price:precio,cost:0,min:0,tipo:'tamano',cat:HL.catHelados(),lots:[]};db.prods.push(p);save();return{ok:true,p}};
 // Nombres de ejemplo (sin precio: lo carga el gerente). No pisa los que ya existen.
 // Cada tamaño se vincula a un envase (producto común en unidades, stock 0): al vender 1 tamaño se descuenta 1 envase (envaseDe, sell y restore del núcleo).
 HL.EJ=[['Cucurucho','Cucurucho (envase)'],['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg']];
