@@ -26,7 +26,7 @@ const assert = require('assert'), { web } = require('./helpers');
   set('#prm_n', 'Café + bocha'); set('#prm_p', '3000'); click('#prm_g');
   const promo = P('Café + bocha'); assert(promo, 'se guardó'); assert.deepStrictEqual(promo.comp.map(c => c.q).sort((a, b) => a - b), [1, 250], '0,25 kg = 250 g');
   assert.strictEqual(ev(`avail(db.prods.find(p=>p.name==='Café + bocha'))`), 20);
-  ev(`cart={};cart[${promo.id}]=2;$('#pay').value='Transferencia'`); w.__sinAutoRec = true; click('#cobrar');
+  ev(`cart={};cart[${promo.id}]=2;$('#pay').value='Transferencia'`); click('#cobrar');
   assert.strictEqual(qty('Café'), 18); assert.strictEqual(qty('Helado a granel'), 4500, '2 promos = 500 g');
   assert.deepStrictEqual(errs, []); console.log('OK promos-componentes'); process.exit(0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });

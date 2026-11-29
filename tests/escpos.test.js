@@ -62,6 +62,13 @@ const hex = b => Buffer.from(b).toString('hex');
   assert(/'escpos:imprimir'.*permite\('ventas', 'crear'\)/.test(main) && /'escpos:impresoras'.*permite\('ventas', 'crear'\)/.test(main), 'IPC con permiso de ventas');
   assert(/escpos\.js/.test(fs.readFileSync(require('path').join(__dirname, '..', 'package.json'), 'utf8')), 'empaquetado');
 
+  // ---- firma: letra chica (ESC M 1), centrada, al final; 80 mm con la web, 58 mm solo el nombre ----
+  const fm = [{ k: 'txt', s: 'x' }, { k: 'feed', n: 1 }, { k: 'txt', s: 'Sistema StockProject · stockprojectapp.vercel.app', al: 'c', sm: true }];
+  const f80 = construir(fm, { cols: 48 }), f58 = construir([{ k: 'txt', s: 'Sistema StockProject', al: 'c', sm: true }], { cols: 32 });
+  assert(f80.includes(Buffer.from([0x1b, 0x4d, 0x01])) && f80.includes(Buffer.from([0x1b, 0x4d, 0x00])), 'fuente B y vuelta a la normal');
+  assert.strictEqual(decodificar(f80).filter(e => e.t === 'texto').pop().s, 'Sistema StockProject · stockprojectapp.vercel.app', 'una sola línea en 80 mm (64 columnas en fuente B)');
+  assert(decodificar(construir([{ k: 'txt', s: 'Sistema StockProject · stockprojectapp.vercel.app', sm: true }], { cols: 32 })).filter(e => e.t === 'texto').length === 2, 'en 58 mm (42 columnas) la versión larga se partiría: por eso va la corta');
+  assert(f58.includes(Buffer.from('Sistema StockProject')));
   // ---- pantalla: el ticket se convierte en documento y, si falla, se ofrece el driver ----
   const A = web(), ev2 = A.w.eval.bind(A.w), venta = { id: 77, date: new Date().toISOString(), items: [{ name: 'Queso', qty: 0.35, u: 'kg', price: 12000, tot: 4200 }, { name: 'Ñandú', qty: 2, price: 1500, tot: 3000 }], total: 7200, pay: 'Efectivo', rec: 10000 };
   let enviado = null, imprimioDriver = 0, pregunto = 0; A.w.print = () => imprimioDriver++; A.w.confirm = () => { pregunto++; return true; };
@@ -71,6 +78,7 @@ const hex = b => Buffer.from(b).toString('hex');
   assert(enviado && enviado.cols === 48 && enviado.destino.ip === '192.168.0.50' && !imprimioDriver, 'ESC/POS en vez del driver');
   let txt = vista(decodificar(construir(enviado.doc, { cols: 48 })), 48);
   assert(/COMPROBANTE DE PAGO/.test(txt) && /No válido como factura/.test(txt) && !/Documento/.test(txt) && /Operación N.º\s+000077/.test(txt) && /Queso\s+\$ 4.200,00\n\s+0,350 kg x \$ 12.000,00\/kg/.test(txt) && /Vuelto\s+\$ 2.800,00/.test(txt) && /Ñandú/.test(txt) && /TOTAL.*\[doble alto\]/.test(txt), 'contenido del ticket:\n' + txt);
+  assert(enviado.doc[enviado.doc.length - 1].sm && enviado.doc[enviado.doc.length - 1].s === 'Sistema StockProject · stockprojectapp.vercel.app' && /Sistema StockProject/.test(txt), 'firma al final del ESC/POS de 80 mm');
   A.w.__resp = { ok: false, err: 'La impresora no responde' }; enviado = null; A.click('#pvp'); await new Promise(r => setTimeout(r, 200));
   A.click('#pvp'); await new Promise(r => setTimeout(r, 300)); assert(pregunto >= 1 && imprimioDriver >= 1, 'si falla, ofrece el driver y la venta sigue');
   // 58 mm, A4 y modo driver

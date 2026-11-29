@@ -3,14 +3,15 @@
 const { CP850 } = require('../escpos');
 const INV = Object.fromEntries(Object.entries(CP850).map(([c, b]) => [b, c]));
 function decodificar(buf) {
-  const ev = []; let i = 0, al = 0, neg = 0, tam = 0, linea = [];
-  const vaciar = () => { if (linea.length) { ev.push({ t: 'texto', s: linea.map(b => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : INV[b] || '?')).join(''), al, neg, tam }); linea = []; } };
+  const ev = []; let i = 0, al = 0, neg = 0, tam = 0, fuente = 0, linea = [];
+  const vaciar = () => { if (linea.length) { ev.push({ t: 'texto', s: linea.map(b => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : INV[b] || '?')).join(''), al, neg, tam, fuente }); linea = []; } };
   while (i < buf.length) {
     const b = buf[i];
     if (b === 0x1b) {
       const c = buf[i + 1];
       if (c === 0x40) { ev.push({ t: 'init' }); i += 2; } else if (c === 0x74) { ev.push({ t: 'cp', n: buf[i + 2] }); i += 3; }
       else if (c === 0x61) { vaciar(); al = buf[i + 2]; i += 3; } else if (c === 0x45) { vaciar(); neg = buf[i + 2]; i += 3; }
+      else if (c === 0x4d) { vaciar(); fuente = buf[i + 2]; i += 3; }
       else if (c === 0x64) { vaciar(); ev.push({ t: 'avance', n: buf[i + 2] }); i += 3; } else throw new Error('ESC desconocido 0x' + c.toString(16) + ' en ' + i);
     } else if (b === 0x1d) {
       const c = buf[i + 1];

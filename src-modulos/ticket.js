@@ -22,6 +22,9 @@ TK.ahorro=s=>Math.round(s.items.reduce((a,i)=>a+(UT.esKg(i)||!(i.lp>i.price)?0:i
 TK.logoHtml=()=>{const l=TK.cfg().logo;return l.on&&l.data?`<div style="text-align:center;margin-bottom:4px"><img alt="" src="${l.data}" style="width:${TK.TAM[l.size]*100}%;image-rendering:pixelated;display:inline-block"></div>`:''};
 TK.leyenda=s=>TK.fiscal(s)?'':'Comprobante no válido como factura';
 // Una línea por producto (nombre a la izquierda, importe a la derecha); la cantidad y el precio unitario van en una segunda línea chica solo si la cantidad no es 1 o es por peso.
+// Firma del sistema: siempre activa, al final y chica. En 58 mm no entra la dirección web en una línea, así que va solo el nombre.
+TK.FIRMA='Sistema StockProject · stockprojectapp.vercel.app';TK.FIRMA_CORTA='Sistema StockProject';
+TK.firmaHtml=w=>`<div class="fm" style="text-align:center;font-size:9px;margin-top:10px;white-space:nowrap">${w===72?TK.FIRMA:TK.FIRMA_CORTA}</div>`;
 TK.item=i=>{const kg=UT.esKg(i),ser=i.series?` (N.º ${esc(i.series.join(', '))})`:'',
   det=kg||i.qty!==1?`<div style="font-size:11px;padding-left:12px;white-space:nowrap">${TK.cant(i)} x ${fmt(i.price)}${kg?'/kg':''}</div>`:'';
   return `<div class="r"><span>${esc(i.name)}${ser}</span><span style="white-space:nowrap">${fmt(TK.lineaTot(i))}</span></div>${det}`};
@@ -45,7 +48,7 @@ TK.html=(s,sh,d)=>{const c=TK.cfg(),fis=TK.fiscal(s),f=fis?s.fe:null,e=f&&f.emis
   +tkFila('Pago',esc(s.pay))+vuelto+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
   +(fa?FA.transpBloque(s):'')
   +(fis&&fa?FA.pie(s):'')+'<hr>'
-  +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`};// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----
+  +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`+TK.firmaHtml(sh.w)};// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----
 // Promedia los píxeles al ancho pedido (sobre fondo blanco) y devuelve niveles de gris.
 TK.escalarGris=(rgba,w,h,tw)=>{const th=Math.max(1,Math.round(h*tw/w)),g=new Uint8Array(tw*th),fx=w/tw,fy=h/th;
   for(let y=0;y<th;y++)for(let x=0;x<tw;x++){let sum=0,k=0;const y0=Math.floor(y*fy),y1=Math.max(y0+1,Math.floor((y+1)*fy)),x0=Math.floor(x*fx),x1=Math.max(x0+1,Math.floor((x+1)*fx));
@@ -84,6 +87,7 @@ TK.htmlADoc=raiz=>{const doc=[];let buf='',cen=false,neg=true,hay=false,ind='';
     if(g==='BR'){flush();continue}if(g==='HR'){flush();doc.push({k:'hr'});continue}
     if(g==='IMG'){flush();doc.push({k:'logo'});continue}if(g==='SVG')continue;
     if(g==='DIV'&&x.classList.contains('r')){flush();const h=[...x.children],big=x.classList.contains('tt');doc.push({k:'lr',l:sp2(h[0]),r:sp2(h[1]||h[0]),b:big,big});continue}
+    if(x.classList.contains('fm')){flush();doc.push({k:'feed',n:1},{k:'txt',s:sp2(x),al:'c',sm:true});continue}
     if(x.querySelector('svg')){flush();doc.push({k:'qr'});continue}
     if(g==='DIV'){flush();const ant=cen,ai=ind;cen=cen||/center/.test(st);if(/padding-left/.test(st))ind='  ';walk(x,enB);flush();cen=ant;ind=ai;continue}
     walk(x,enB||g==='B')}};
