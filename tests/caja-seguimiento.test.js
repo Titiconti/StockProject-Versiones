@@ -100,6 +100,23 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
   assert(autorizar(sinMov, conMov, tiene({ caja: ['crear'] })), 'un movimiento de devolución sin el permiso no'); assert.strictEqual(autorizar(sinMov, conMov, tiene({ caja: ['crear'], devoluciones: ['crear'] })), null);
   const U = require('../usuarios')({ usersFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sp-dev-')), 'u.json'), auditFile: path.join(os.tmpdir(), 'sp-dev-a.jsonl') });
   assert(U.tiene({ rol: 'empleado', activo: true }, 'devoluciones', 'crear'), 'los empleados lo tienen por defecto'); assert(!U.tiene({ rol: 'empleado', activo: true, deny: ['devoluciones.crear'] }, 'devoluciones', 'crear'), 'y el dueño se lo puede sacar'); assert(!U.tiene({ rol: 'consulta', activo: true }, 'devoluciones', 'crear'));
+  // ================= 5) los reportes descuentan las devoluciones (una venta por peso y su devolución parcial) =================
+  ev(DUE); ev("db.cajas.forEach(c=>{if(!c.cierre)CJ.cerrar('0',undefined,c)})"); assert(ev("CJ.abrir('0','Caja 9','').ok")); ev(`db.prods.find(p=>p.name==='Queso').cost=7000`);
+  const hoy = ev('UT.hoy()'), neto = () => ({ total: ev(`UT.suma(UT.ventas('${hoy}','${hoy}'))`), n: ev(`UT.ventas('${hoy}','${hoy}').filter(s=>!s.dev).length`), gan: ev(`UT.ganancia(UT.ventas('${hoy}','${hoy}'))`), g: ev(`UT.sepCant(UT.ventas('${hoy}','${hoy}').flatMap(s=>s.items)).g`), ef: ev(`UT.ventas('${hoy}','${hoy}').filter(s=>s.pay==='Efectivo').reduce((a,s)=>a+s.total,0)`) });
+  const n0 = neto(), vq = vender({ [P('Queso').id]: 350 }); let n1 = neto();
+  assert.deepStrictEqual([n1.total - n0.total, n1.n - n0.n, n1.g - n0.g, Math.round((n1.gan - n0.gan) * 100) / 100], [4200, 1, 350, 1750], 'la venta de 350 g a 12.000/kg con costo 7.000');
+  r = J(`CJ.devolver(${vq.id},{0:100},'Devolución parcial')`); assert(r.ok && r.monto === 1200); const n2 = neto();
+  assert.deepStrictEqual([n2.total - n0.total, n2.n - n0.n, n2.g - n0.g, Math.round((n2.gan - n0.gan) * 100) / 100, n2.ef - n0.ef], [3000, 1, 250, 1250, 3000], 'neto: 3.000 vendidos, 1 venta, 250 g, ganancia 1.250 y el efectivo también baja');
+  ev("$('nav button[data-t=\"r\"]').click()"); ev("$('#per').value='0';drawRep()"); const kp = nb(txt('#kpis'));
+  const dvHoy = ev(`-UT.devs('${hoy}','${hoy}').reduce((a,s)=>a+s.total,0)`); assert(dvHoy >= 1200 && kp.includes('Devoluciones (ya descontadas)' + nb(ev(`fmt(${dvHoy})`))), 'Reportes: línea de devoluciones con el total de hoy: ' + kp);
+  assert(kp.includes('Ventas totales' + nb(ev(`fmt(${n2.total})`))) && new RegExp('Cantidad de ventas' + ev(`UT.ventas('${hoy}','${hoy}').filter(s=>!s.dev).length`)).test(kp), 'Reportes: ventas totales y cantidad netas: ' + kp);
+  const pdf = nb(ev('buildReport()').replace(/<[^>]+>/g, ' ')); assert(/Devoluciones en efectivo del período/.test(pdf) && pdf.includes(nb(ev(`fmt(${n2.total})`))), 'PDF de reportes: neto y nota de devoluciones');
+  assert(/devoluciones/.test(nb(ev("CF.W.ventas()").replace(/<[^>]+>/g, ' '))), 'Inicio: ventas de hoy con la línea de devoluciones');
+  const pl = J('PL.calc()'); assert(pl.devoluciones > 0, 'Resumen financiero: devoluciones'); assert.strictEqual(pl.ent.Efectivo, ev(`UT.ventas('${hoy}','${hoy}').filter(s=>s.pay==='Efectivo').reduce((a,s)=>a+s.total,0)`), 'la devolución resta del efectivo que entró');
+  const an = J(`AN.kpis(AN.lineas('${hoy}','${hoy}'))`); assert(an.devoluciones === dvHoy && an.ventas === n2.total && an.n === n2.n, 'Analítica: neto de devoluciones');
+  assert(J(`FN.libro('${hoy}','${hoy}')`).some(x => x.cat === 'Ventas' && x.monto === -1200), 'Finanzas: la devolución baja la caja del libro');
+  const fo = nube.proyeccion(JSON.parse(JSON.stringify(db())), Date.now()), dp = fo.ventas.find(v => v.dev && v.total === -1200);
+  assert(dp && dp.pago === 'Efectivo' && dp.items[0].q === -0.1 && dp.items[0].n === 'Queso' && !JSON.stringify(dp).includes('7000'), 'panel: la devolución viaja negativa, sin costos'); assert.strictEqual(fo.ventas.filter(v => !v.anulada && v.fecha.slice(0, 10) === hoy).reduce((a, v) => a + v.total, 0), n2.total, 'el panel suma lo mismo que los reportes');
   assert.deepStrictEqual(errs, [], 'sin errores');
   console.log('OK caja-seguimiento'); process.exit(0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });

@@ -351,13 +351,13 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     if (!foto()) { cont.appendChild(sinDatos()); return; }
     var F = foto(), vs = ventas().filter(function (x) { return !x.v.anulada; });
     var ahora = Date.now(), h0 = diasAtras(0), a0 = diasAtras(1), d30 = diasAtras(29);
-    var hoy = 0, nHoy = 0, ayer = 0, ayerHora = 0, medios = {}, prods = {}, dias = [], i;
+    var hoy = 0, nHoy = 0, devHoy = 0, ayer = 0, ayerHora = 0, medios = {}, prods = {}, dias = [], i;
     for (i = 13; i >= 0; i--) dias.push({ t: diasAtras(i), total: 0, n: 0 });
     vs.forEach(function (x) {
       var tot = num(x.v.total);
-      if (x.t >= h0) { hoy += tot; nHoy++; var p = txt(x.v.pago) || 'Sin especificar'; medios[p] = (medios[p] || 0) + tot; }
+      if (x.t >= h0) { hoy += tot; if (!x.v.dev) nHoy++; else devHoy -= tot; var p = txt(x.v.pago) || 'Sin especificar'; medios[p] = (medios[p] || 0) + tot; }
       else if (x.t >= a0) { ayer += tot; if (x.t - a0 <= ahora - h0) ayerHora += tot; }
-      for (var j = dias.length - 1; j >= 0; j--) if (x.t >= dias[j].t) { if (j === dias.length - 1 || x.t < dias[j + 1].t) { dias[j].total += tot; dias[j].n++; } break; }
+      for (var j = dias.length - 1; j >= 0; j--) if (x.t >= dias[j].t) { if (j === dias.length - 1 || x.t < dias[j + 1].t) { dias[j].total += tot; if (!x.v.dev) dias[j].n++; } break; }
       if (x.t >= d30) lista(x.v.items).forEach(function (it) {
         var k = txt(it.n) || 'Sin nombre', o = prods[k] || (prods[k] = { n: k, q: 0, t: 0, u: it.u });
         o.q += num(it.q); o.t += num(it.t);
@@ -376,7 +376,8 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       h('div', { class: 'duo' },
         h('div', null, h('div', { class: 'rot' }, 'Ventas'), h('div', { class: 'medio' }, String(nHoy))),
         h('div', null, h('div', { class: 'rot' }, 'Ticket promedio'), h('div', { class: 'medio' }, nHoy ? corta(hoy / nHoy) : '—'))),
-      h('p', { class: 'comp' }, 'Ayer en total: ', h('b', null, corta(ayer)))));
+      h('p', { class: 'comp' }, 'Ayer en total: ', h('b', null, corta(ayer))),
+      devHoy > 0 ? h('p', { class: 'comp' }, 'Devoluciones de hoy: ', h('b', null, corta(devHoy)), ' (ya descontadas)') : null));
 
     // Últimos 14 días
     var max = Math.max.apply(null, dias.map(function (d) { return d.total; })) || 1;
@@ -444,9 +445,9 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       if (!foto()) { cuerpo.appendChild(sinDatos()); return; }
       var desde = diasAtras(periodo === 'hoy' ? 0 : periodo === '7' ? 6 : 29);
       var vs = ventas().filter(function (x) { return x.t >= desde; }).sort(function (a, b) { return b.t - a.t; });
-      var total = 0, n = 0, anul = 0;
-      vs.forEach(function (x) { if (x.v.anulada) anul++; else { total += num(x.v.total); n++; } });
-      cuerpo.appendChild(h('div', { class: 'resu' }, h('span', null, n + (n === 1 ? ' venta' : ' ventas') + (anul ? ' · ' + anul + (anul === 1 ? ' anulada' : ' anuladas') + ' (no suman)' : '')), h('b', null, plata(total))));
+      var total = 0, n = 0, anul = 0, devs = 0;
+      vs.forEach(function (x) { if (x.v.anulada) anul++; else { total += num(x.v.total); if (x.v.dev) devs -= num(x.v.total); else n++; } });
+      cuerpo.appendChild(h('div', { class: 'resu' }, h('span', null, n + (n === 1 ? ' venta' : ' ventas') + (anul ? ' · ' + anul + (anul === 1 ? ' anulada' : ' anuladas') + ' (no suman)' : '') + (devs > 0 ? ' · Devoluciones: ' + plata(devs) + ' (ya descontadas)' : '')), h('b', null, plata(total))));
       if (!vs.length) { cuerpo.appendChild(h('div', { class: 'tarj vacio-pag' }, h('b', null, 'Sin ventas en este período.'))); return; }
       var L = h('div', { class: 'lista' }), tope = 300;
       vs.slice(0, tope).forEach(function (x, i) {
@@ -456,7 +457,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
         } },
           h('div', { class: 'izq' }, h('div', { class: 'tit' }, fecha(x.t, periodo === 'hoy' ? fmt.hora : fmt.fh)),
             h('div', { class: 'det' }, (txt(v.pago) || 'Sin especificar') + (v.cliente ? ' · ' + txt(v.cliente) : ''))),
-          h('div', { class: 'der' }, h('div', { class: v.anulada ? 'tachado' : 'imp' }, plata(v.total)), v.anulada ? eti('mal', 'Anulada') : null),
+          h('div', { class: 'der' }, h('div', { class: v.anulada ? 'tachado' : 'imp' }, plata(v.total)), v.anulada ? eti('mal', 'Anulada') : v.dev ? eti('avi', 'Devolución') : null),
           h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
         it.appendChild(b);
         if (abierta === id) {
@@ -579,7 +580,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       var ch = [];
       if (c.queda != null) ch.push(h('span', { class: 'chip' }, 'Retiro ' + plata(c.retiro) + ' · queda ' + plata(c.queda)));
       if (num(c.corregida) > 0) ch.push(h('span', { class: 'chip' }, 'Corregido (' + num(c.corregida) + ')'));
-      if (c.traspasoDif != null) { var td = num(c.traspasoDif), ab = num(c.ini), deb = c.traspasoDebia != null ? num(c.traspasoDebia) : ab - td; ch.push(eti(Math.abs(td) < 0.005 ? 'ok' : td < 0 ? 'mal' : 'avi', 'Debía quedar ' + plata(deb) + ' · abrió con ' + plata(ab) + ' · diferencia ' + plata(td) + (c.traspasoDe ? ' (turno de ' + txt(c.traspasoDe) + ')' : ''))); }
+      if (c.traspasoDif != null) { var td = num(c.traspasoDif), ab = num(c.ini), deb = c.traspasoDebia != null ? num(c.traspasoDebia) : ab - td; var tr = eti(Math.abs(td) < 0.005 ? 'ok' : td < 0 ? 'mal' : 'avi', 'Debía quedar ' + plata(deb) + ' · abrió con ' + plata(ab) + ' · diferencia ' + plata(td) + (c.traspasoDe ? ' (turno de ' + txt(c.traspasoDe) + ')' : '')); tr.style.whiteSpace = 'normal'; ch.push(tr); }
       if (Array.isArray(c.obs)) c.obs.forEach(function (o) { if (o && txt(o.t)) ch.push(h('span', { class: 'chip' }, 'Observación de ' + txt(o.u) + ': ' + txt(o.t))); });
       var aq = c.arqueo && typeof c.arqueo === 'object' ? c.arqueo : {};
       Object.keys(aq).forEach(function (k) { var x = aq[k] || {}; if (Math.abs(num(x.dif)) >= 0.005) ch.push(h('span', { class: 'chip' }, 'Arqueo ' + (ARQ[k] || txt(k)) + ': dif. ' + plata(x.dif))); });

@@ -38,8 +38,12 @@ function proyeccion(db, ahora = Date.now()) {
   db = db || {}; const hoy = dia(ahora), desde = dia(ahora - 90 * 864e5), en30 = dia(ahora + 30 * 864e5), cfg = db.cfg || {}, enc = cfg.encuesta || {};
   const prods = db.prods || [], peso = p => p.unidad === 'kg', cant = (p, q) => peso(p) ? r2(q / 1000) : q;
   const vend = p => (p.lots || []).filter(l => !l.exp || l.exp >= hoy).reduce((a, l) => a + l.qty, 0), tot = p => (p.lots || []).reduce((a, l) => a + l.qty, 0);
-  const ventas = (db.sales || []).filter(s => dia(s.date) >= desde).slice(-3000).map(s => ({ id: s.id, fecha: s.date, total: r2(s.total), pago: s.pay, cliente: s.cname || null, usuario: s.user || null, ...(s.vend ? { vend: String(s.vend.nombre || s.vend) } : {}), anulada: !!s.void,
+  const ventasR = (db.sales || []).filter(s => dia(s.date) >= desde).slice(-3000).map(s => ({ id: s.id, fecha: s.date, total: r2(s.total), pago: s.pay, cliente: s.cname || null, usuario: s.user || null, ...(s.vend ? { vend: String(s.vend.nombre || s.vend) } : {}), anulada: !!s.void,
     items: (s.items || []).map(i => ({ n: i.name, q: i.qty, u: i.u, p: r2(i.price), t: r2(i.tot != null ? i.tot : i.qty * i.price) })) }));
+  // Devoluciones en efectivo: viajan como ventas de importe negativo (dev:1, en efectivo y en la fecha en que se hicieron), así el panel descuenta solo.
+  const devs = (db.sales || []).flatMap(s => (s.devs || []).filter(d => dia(d.date) >= desde).map(d => ({ id: 'dev' + s.id + '-' + d.id, fecha: d.date, total: r2(-d.monto), pago: 'Efectivo', cliente: null, usuario: d.user || null, anulada: false, dev: 1,
+    items: (d.items || []).map(x => { const i = (s.items || [])[x.i] || {}, kg = i.u === 'kg'; return { n: i.name, q: kg ? -x.q / 1000 : -x.q, u: i.u, p: r2(i.price), t: r2(-x.m) }; }) })));
+  const ventas = [...ventasR, ...devs];
   // Heladería: un gusto es un producto por peso con `balde` y se cuenta en BALDES (nunca kg): "Pedir" si queda menos del mínimo (cfg.hel.pedir, 1 por defecto).
   // Baldes = todo lo que hay / 1000 / balde (con `balde`=1 es el formato nuevo; con kg por balde, el de la 5.7.0: da lo mismo).
   // Solo si el rubro activo es Heladería (como lo decide el programa: capacidad `heladeria` del rubro): con otro rubro (kiosco, etc.) los
