@@ -4,7 +4,7 @@
 // `tiene(modulo, accion)` dice si el usuario de la sesión tiene ese permiso. Devuelve null si está todo bien o un mensaje.
 'use strict';
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const { correccionCaja } = require('./validar');
+const { correccionCaja, observacionCaja } = require('./validar');
 const lista = v => (Array.isArray(v) ? v : []);
 
 // Altas, cambios y bajas de una lista de registros con `id`. Si algún registro no tiene id, se compara la lista entera.
@@ -35,6 +35,9 @@ function ventas(a, o, tiene) {
   // Solo importa si una venta se anuló o se quitó; el resto de una venta registrada ya lo bloquea validar.js.
   const d = diferencias(a.sales, o.sales, s => ({ void: !!s.void }));
   if (d.altas.length && !tiene('ventas', 'crear')) return 'Tu usuario no puede registrar ventas';
+  // Devolución (queda anotada en la venta, que sigue siendo la misma): pide el permiso de devoluciones.
+  const viejas = new Map(lista(a.sales).map(s => [s.id, s]));
+  if (lista(o.sales).some(s => viejas.has(s.id) && lista(s.devs).length > lista(viejas.get(s.id).devs).length) && !tiene('devoluciones', 'crear')) return 'Tu usuario no puede hacer devoluciones';
   if (d.altas.some(s => Number(s.disc) > 0) && !tiene('descuentos', 'crear')) return 'Tu usuario no puede aplicar descuentos';
   const viejos = new Map(lista(a.sales).map(s => [s.id, s]));
   const anuladas = d.cambios.filter(s => !(viejos.get(s.id) || {}).void && s.void).length;
@@ -82,11 +85,15 @@ function cajas(a, o, tiene) {
   if (d.bajas.some(cerrada)) return 'Un cierre de caja confirmado no se puede modificar';
   const tocadas = d.cambios.filter(cerrada);
   if (tocadas.length) {   // un cierre solo cambia con una corrección registrada (con historial) y con el permiso de corregir
-    if (!tocadas.every(c => correccionCaja(lista(a.cajas).find(x => x.id === c.id), lista(o.cajas).find(x => x.id === c.id)))) return 'Un cierre de caja confirmado no se puede modificar';
-    if (!tiene('caja', 'editar')) return 'Tu usuario no puede corregir cierres de caja';
+    const par = c => [lista(a.cajas).find(x => x.id === c.id), lista(o.cajas).find(x => x.id === c.id)];
+    if (!tocadas.every(c => correccionCaja(...par(c)) || observacionCaja(...par(c)))) return 'Un cierre de caja confirmado no se puede modificar';
+    if (tocadas.some(c => correccionCaja(...par(c))) && !tiene('caja', 'editar')) return 'Tu usuario no puede corregir cierres de caja';   // dejar una observación solo pide poder operar la caja (más abajo)
   }
   if ((d.altas.length || d.cambios.length) && !tiene('caja', 'crear')) return 'Tu usuario no puede usar la caja';
   if (d.bajas.length && !tiene('ventas', 'eliminar')) return 'Tu usuario no puede borrar cajas';
+  // Devoluciones en efectivo: un movimiento nuevo de ese tipo pide el permiso de devoluciones.
+  const hayDev = lista(o.cajas).some(c => { const v = lista(a.cajas).find(x => x.id === c.id); return lista(c.movs).slice(v ? lista(v.movs).length : 0).some(m => m.tipo === 'devolucion'); });
+  if (hayDev && !tiene('devoluciones', 'crear')) return 'Tu usuario no puede hacer devoluciones';
   return null;
 }
 function pedidos(a, o, tiene) {

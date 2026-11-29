@@ -3,7 +3,11 @@ const UT={
   dk:d=>new Date(d).toLocaleDateString('sv-SE'),
   hoy:()=>UT.dk(Date.now()),
   add:(k,n)=>{const d=new Date(k+'T12:00:00');d.setDate(d.getDate()+n);return UT.dk(d)},
-  ventas:(desde,hasta)=>db.sales.filter(s=>!s.void&&UT.dk(s.date)>=desde&&UT.dk(s.date)<=hasta),
+  // Devoluciones en efectivo (v5.8.1): cada una es una "venta" de importe negativo (dev:true) en la fecha en que se hizo, siempre en efectivo.
+  // Así restan solas de ventas, unidades, kilos, más vendidos, ganancia y efectivo en todos los reportes. Para contar ventas se descartan con !s.dev.
+  devs:(desde,hasta)=>{const o=[];db.sales.forEach(s=>(s.devs||[]).forEach(d=>{const k=UT.dk(d.date);if(k<desde||k>hasta)return;
+    o.push({id:'dev'+s.id+'-'+d.id,dev:true,venta:s.id,date:d.date,pay:'Efectivo',total:-d.monto,cid:s.cid,items:d.items.map(x=>{const i=s.items[x.i]||{},kg=i.u==='kg';return{id:i.id,name:i.name||'?',price:i.price,cost:i.cost||0,...(kg?{u:'kg',g:-x.q,qty:-x.q/1000}:{qty:-x.q}),tot:-x.m}})})}));return o},
+  ventas:(desde,hasta)=>[...db.sales.filter(s=>!s.void&&UT.dk(s.date)>=desde&&UT.dk(s.date)<=hasta),...UT.devs(desde,hasta)],
   suma:a=>a.reduce((x,s)=>x+s.total,0),
   ganancia:a=>a.reduce((x,s)=>x+s.total-s.items.reduce((y,i)=>y+i.qty*(i.cost||0),0),0),
   r2:n=>Math.round((n||0)*100)/100,
