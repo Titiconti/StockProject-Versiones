@@ -13,7 +13,7 @@ FN.resultado=(d,h)=>{const v=UT.ventas(d,h),ventas=UT.suma(v),costo=v.reduce((a,
   db.fin.mov.forEach(m=>{if(m.fecha<d||m.fecha>h)return;if(m.tipo==='ingreso')otros+=m.monto;else if(!FN.COMPRAS.includes(m.cat))gastos[m.cat]=(gastos[m.cat]||0)+m.monto});
   const tg=Object.values(gastos).reduce((a,b)=>a+b,0);return{ventas,costo,bruta:ventas-costo,otros,gastos,totalGastos:tg,neto:ventas-costo+otros-tg}};
 FN.porPagar=()=>UT.r2(db.fin.pagar.filter(g=>!g.pagado).reduce((a,g)=>a+g.monto,0));
-FN.balance=()=>{const s=FN.saldos(),cobrar=db.clients.reduce((a,c)=>a+Math.max(0,debtOf(c.id)),0),favor=db.clients.reduce((a,c)=>a+Math.max(0,-debtOf(c.id)),0),inv=db.prods.reduce((a,p)=>a+tot(p)*(p.cost||0),0);
+FN.balance=()=>{const s=FN.saldos(),cobrar=db.clients.reduce((a,c)=>a+Math.max(0,debtOf(c.id)),0),favor=db.clients.reduce((a,c)=>a+Math.max(0,-debtOf(c.id)),0),inv=db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.enGustos(p))).reduce((a,p)=>a+tot(p)*(p.cost||0),0);
   const act=s.Caja+s.Banco+cobrar+inv,pas=FN.porPagar()+favor;return{caja:s.Caja,banco:s.Banco,cobrar,inv,act,porPagar:FN.porPagar(),favor,pas,patrimonio:act-pas}};
 // Flujo: saldo hoy + ventas al contado promedio de los últimos 30 días + cuotas de planes de pago por vencer - gastos habituales - cuentas a pagar según su vencimiento
 FN.flujo=(dias=30)=>{const h=UT.hoy(),s=FN.saldos(h);let saldo=s.Caja+s.Banco;const d0=UT.add(h,-29),lb=FN.libro(d0,h);

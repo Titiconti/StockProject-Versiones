@@ -97,7 +97,7 @@ $('#g_d').onclick=async e=>{const b=e.target.closest('button');if(!b||!MG.st)ret
   if(id==='mg_un'){if(!UT.chk('productos','eliminar')||!armed('mgun'))return;if(MG.deshacer()){save();call('audit','migracion.deshacer');MG.st=MG.nuevo();MG.st.fin='Se deshizo la última importación.';draw();MG.render()}}
   if(b.dataset.ex){if(!UT.chk('respaldo','ver'))return;const t=b.dataset.ex;let txt,nom=`${t}-${UT.hoy()}.csv`;
     if(t==='json'&&!VC)return toast('Tu usuario no puede exportar los datos completos: incluyen costos');
-    if(t==='productos')txt=UT.csv([['Nombre','Código','Precio de venta',...(VC?['Costo']:[]),'Stock','Stock mínimo','Vencimiento'],...db.prods.map(p=>{const v=p.lots.filter(l=>l.exp).map(l=>l.exp).sort()[0]||'';return[p.name,p.code||'',p.price,...(VC?[p.cost||0]:[]),tot(p),p.min||0,v]})]);
+    if(t==='productos')txt=UT.csv([['Nombre','Código','Precio de venta',...(VC?['Costo']:[]),'Stock','Stock mínimo','Vencimiento'],...db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.enGustos(p))).map(p=>{const v=p.lots.filter(l=>l.exp).map(l=>l.exp).sort()[0]||'';return[p.name,p.code||'',p.price,...(VC?[p.cost||0]:[]),tot(p),p.min||0,v]})]);
     else if(t==='clientes')txt=UT.csv([['Nombre','Teléfono','Correo','Descuento %','Límite de crédito','Notas','Saldo'],...db.clients.map(c=>[c.name,c.phone||'',c.mail||'',c.disc||0,c.limite||'',c.note||'',debtOf(c.id)])]);
     else if(t==='ventas')txt=UT.csv([['N.º','Fecha','Cliente','Medio de pago','Producto','Cantidad','Precio','Total de la venta'],...db.sales.filter(s=>!s.void).flatMap(s=>s.items.map(i=>[s.id,s.date,s.cname||'',s.pay,i.name,i.qty,i.price,s.total]))]);
     else{txt=JSON.stringify(db,null,1);nom=`stockproject-${UT.hoy()}.json`}
