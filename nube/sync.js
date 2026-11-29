@@ -9,7 +9,7 @@ const FECHA_DIA = /^\d{4}-\d{2}-\d{2}$/, INST_OK = /^[A-Za-z0-9_-]{8,64}$/;
 const PRECIO_MAX = 1e7, CAMBIO_RATIO = 20, CAMBIOS_GUARDADOS = 30, CAMBIOS_PENDIENTES_MAX = 20;
 // Cobros de deudas pedidos desde el celular: el id lo genera el celular (opId) y repetirlo nunca crea otro cobro. Si la PC no lo toma en 3 días se muestra "vencido".
 const COBRO_MAX = 1e6, COBROS_PENDIENTES_MAX = 20, COBROS_VISIBLES = 40, COBRO_VENCE_DIAS = 3, MEDIOS_COBRO = ['Efectivo', 'Transferencia', 'Otro'], OPID_OK = /^[A-Za-z0-9_-]{16,64}$/;
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios'], OBJETOS = ['negocio', 'horarios'];   // los demás son listas
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos'], OBJETOS = ['negocio', 'horarios'];   // los demás son listas
 
 class ErrorHttp extends Error { constructor(estado, mensaje) { super(mensaje); this.estado = estado; } }
 
@@ -58,7 +58,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     const dias = ventanaDias().reverse(), v = await almacen.leerVarios([K.base(c.id), ...dias.map(d => K.vd(c.id, d))]);
     if (!v[0]) return 'null';
     const base = desgz(v[0]), ventas = []; v.slice(1).forEach(t => { if (t) ventas.push(...desgz(t)); });
-    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes, ...(base.horarios ? { horarios: base.horarios } : {}) });
+    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes, ...(base.horarios ? { horarios: base.horarios } : {}), ...(base.promos ? { promos: base.promos } : {}) });
   }
 
   // { inst, n, generado, ventas[], stock[], stDel[], otros{} }: cambios desde el último envío confirmado. n es consecutivo por

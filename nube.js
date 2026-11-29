@@ -10,7 +10,7 @@ const DIR_VIEJA = 'https://stock-project-versiones.vercel.app';   // dirección 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 const dia = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios'];
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos'];
 const horariosFoto = require('./horarios-remoto').proyeccion;
 // Clave de cada producto (igual que en el servidor): código|nombre, con #n si se repite.
 const claveStock = (p, vistos) => { const k = String(p.cod || '') + '|' + String(p.n || ''), v = vistos.get(k) || 0; vistos.set(k, v + 1); return v ? k + '#' + v : k; };
@@ -47,7 +47,7 @@ function proyeccion(db, ahora = Date.now()) {
   const heladeria = !!((cfg.caps && cfg.caps.heladeria) || (!cfg.caps && cfg.rubro === 'heladeria')), esGusto = p => p.unidad === 'kg' && p.balde > 0;
   const gusto = (p, t) => { if (!heladeria || !esGusto(p)) return {}; const b = r2(t / 1000 / p.balde); return { gusto: true, disp: b, u: 'balde', min: 0, baldes: b, pedir: b < ((cfg.hel && cfg.hel.pedir) || 1) }; };
   const envases = new Set(!heladeria ? [] : prods.filter(t => t.tipo === 'tamano' && t.env != null).map(t => t.env));   // heladería: productos usados como envase de un tamaño
-  const stock = prods.filter(p => p.control !== 'variantes' && p.tipo !== 'tamano' && p.tipo !== 'armado' && (heladeria || !esGusto(p) || p.price > 0)).map(p => { const v = vend(p), t = tot(p), ex = (p.lots || []).filter(l => l.exp && l.exp >= hoy && l.qty > 0).map(l => l.exp).sort()[0] || '';
+  const stock = prods.filter(p => p.control !== 'variantes' && p.tipo !== 'tamano' && p.tipo !== 'armado' && p.tipo !== 'promo' && (heladeria || !esGusto(p) || p.price > 0)).map(p => { const v = vend(p), t = tot(p), ex = (p.lots || []).filter(l => l.exp && l.exp >= hoy && l.qty > 0).map(l => l.exp).sort()[0] || '';
     return { ...(p.id != null ? { id: p.id } : {}), n: p.name, cod: p.code || '', cat: p.cat || '', precio: r2(p.price), disp: cant(p, v), u: peso(p) ? 'kg' : undefined, min: p.min || 0, ...gusto(p, t), ...(envases.has(p.id) ? { envase: true } : {}), vence: ex, estado: v <= 0 ? (t > 0 ? 'vencido' : 'sin') : p.min && v <= (peso(p) ? p.min * 1000 : p.min) ? 'bajo' : 'ok' }; });
   const cajas = (db.cajas || []).slice(-30).map(c => { const k = c.cierre && c.tot ? c.tot : calcCaja(db, c); return { usuario: c.user, caja: c.caja, abre: c.abre, cierre: c.cierre || null, ini: r2(c.ini), esperado: r2(k.esperado), contado: c.cierre ? r2(c.contado) : null, dif: c.cierre ? r2(c.dif) : null, vendido: r2(k.vendido), porMedio: k.porMedio || {}, retiro: c.cierre && c.queda != null ? r2(c.retiro) : null, queda: c.cierre && c.queda != null ? r2(c.queda) : null, corregida: (c.correcciones || []).length || undefined, traspasoDif: c.traspaso ? r2(c.traspaso.dif) : null, arqueo: Object.fromEntries(Object.entries(c.arqueo || {}).map(([id, x]) => [id, { dec: r2(x.dec), reg: r2(x.reg), dif: r2(x.dif) }])) }; });
   const saldo = new Map(), sum = (id, n) => saldo.set(id, (saldo.get(id) || 0) + n);
@@ -58,7 +58,9 @@ function proyeccion(db, ahora = Date.now()) {
   const vencimientos = []; prods.forEach(p => (p.lots || []).forEach(l => { if (l.exp && l.qty > 0 && l.exp <= en30) vencimientos.push({ n: p.name, lote: l.n, cant: cant(p, l.qty), vence: l.exp, estado: l.exp < hoy ? 'vencido' : 'porvencer' }); }));
   // Últimos movimientos de baldes de la heladería (db.baldes, opcional): quién, cuándo, qué gusto y si entró un balde o se ajustó lo que queda.
   const baldes = (heladeria && Array.isArray(db.baldes) ? db.baldes : []).slice(-20).map(b => ({ fecha: b.date || '', usuario: b.user || null, n: b.gusto || '', t: b.t === 'ingreso' ? 'ingreso' : 'ajuste', baldes: r2(b.baldes) }));
-  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes, horarios: horariosFoto(db.horarios, dia(ahora)) || {} };
+  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes, horarios: horariosFoto(db.horarios, dia(ahora)) || {},
+    // Promos y packs: no tienen stock propio (dependen de sus componentes), así que van aparte del stock: solo nombre y precio.
+    promos: prods.filter(p => p.tipo === 'promo').map(p => ({ id: p.id, n: String(p.name || '').slice(0, 80), precio: r2(p.price) })) };
 }
 // Mismas reglas que el servidor para una clave elegida por el usuario.
 function errorClave(k, nombre) {
