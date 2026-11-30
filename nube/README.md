@@ -67,7 +67,12 @@ Límites a tener en cuenta:
 | `DATA_DIR` | `./datos-nube` | Carpeta de datos. |
 | `DOMAIN_BASE` | — | Dominio base, por ejemplo `tudominio.com`. |
 | `ADMIN_TOKEN` | — | **Obligatorio.** Secreto de administración (24 caracteres o más). Sin él, el servidor no arranca. |
+| `TELEGRAM_BOT_TOKEN` | — | Opcional. Token del bot de Telegram (se pide a @BotFather). Junto con `TELEGRAM_CHAT_ID`, hace que cada incidente nuevo que manda el programa llegue como mensaje. Sin las dos, no se avisa nada. |
+| `TELEGRAM_CHAT_ID` | — | Opcional. Número del chat al que el bot escribe (el chat tiene que haberle escrito antes al bot). |
 | `CONFIAR_PROXY` | — | `1` cuando hay un proxy propio adelante (Caddy): usa su `X-Forwarded-For` para los límites por IP. El `docker-compose.yml` ya lo define. |
+
+### Avisos de incidentes por Telegram (opcional)
+En Vercel: proyecto → Settings → Environment Variables → agregá `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` (Production) con los valores del bot y del chat, y volvé a desplegar. Los valores no van en el repositorio ni en los logs. El mensaje trae comercio (nombre y dirección), versión, servicio, tipo, mensaje sin datos sensibles y hora. Máximo 1 aviso por comercio, servicio y tipo cada 30 minutos (los repetidos salen como "y N más") y 20 por hora en total. Si Telegram falla, el incidente se guarda igual.
 
 ## Probarlo en tu computadora
 
