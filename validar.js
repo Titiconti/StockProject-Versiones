@@ -3,6 +3,7 @@
 // La interfaz ya controla estas reglas, pero aquí se vuelven a controlar porque no se confía en lo que envía el renderer
 // o un dispositivo remoto. Devuelve null si está todo bien, o un mensaje claro (sin detalles internos) si no.
 'use strict';
+const { validarModulos } = require('./modulos');
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const fecha = v => v === '' || v == null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
 const dia = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -116,9 +117,17 @@ function cambios(a, o) {
   return null;
 }
 
+// Módulos del negocio (cfg.modulos): si viene la lista y cambió, no puede activar un módulo sin sus dependencias (ni apagar el núcleo).
+function modulos(o, a) {
+  const m = o.cfg && o.cfg.modulos;
+  if (m === undefined || (a && a.cfg && igual(a.cfg.modulos, m))) return null;
+  const r = validarModulos(m);
+  return r.ok ? null : r.mensaje;
+}
+
 module.exports = function validar(anterior, nuevo) {
   if (!nuevo || typeof nuevo !== 'object' || Array.isArray(nuevo)) return 'datos inválidos';
-  return productos(nuevo, anterior) || ventas(nuevo, anterior) || cambios(anterior, nuevo);
+  return productos(nuevo, anterior) || ventas(nuevo, anterior) || modulos(nuevo, anterior) || cambios(anterior, nuevo);
 };
 module.exports.dia = dia;
 module.exports.correccionCaja = correccionCaja;
