@@ -316,12 +316,12 @@ app.whenReady().then(() => {
   const nube = require('./nube')({ aplicar: aplicarRemotos, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',
     proteger: t => safeStorage.isEncryptionAvailable() ? 'ss:' + safeStorage.encryptString(t).toString('base64') : t,
     desproteger: t => String(t).startsWith('ss:') ? safeStorage.decryptString(Buffer.from(String(t).slice(3), 'base64')) : t });
-  ipcMain.handle('nube:estado', () => conSesion() ? nube.estado() : { activo: false });
+  ipcMain.handle('nube:estado', () => conSesion() ? { ...nube.estado(), admin: soloAdmin() } : { activo: false });
   ipcMain.on('nube:online', () => { try { nube.reintentarYa(); } catch (e) {} });
   ipcMain.handle('nube:call', async (e, n, a) => {
     if (!permite('acceso_remoto', 'editar')) return { ok: false, err: 'Tu usuario no tiene permiso para cambiar el acceso remoto' };
-    const f = { configurar: nube.configurar, activar: nube.activar, quitar: nube.quitar, registrar: a => a && typeof a === 'object' ? nube.registrar(a.nombre, a.clave) : nube.registrar(a), cambiarClave: nube.cambiarClave, clave: async () => ({ ok: true, clave: nube.clave() }), ahora: () => nube.sincronizar(true) }[n]; if (!f) return { ok: false };
-    const r = await f(a); if (n !== 'clave') usr.audit(quien(), 'nube.' + n, ''); if (n === 'configurar' && r && r.ok) { nube.detener(); nube.iniciar(); }
+    const f = { configurar: nube.configurar, activar: nube.activar, quitar: nube.quitar, registrar: a => a && typeof a === 'object' ? nube.registrar(a.nombre, a.clave) : nube.registrar(a), cambiarClave: nube.cambiarClave, cambiarDireccion: a => soloAdmin() ? nube.cambiarDireccion(a) : { ok: false, err: 'Solo un administrador puede cambiar la dirección del panel' }, clave: async () => ({ ok: true, clave: nube.clave() }), ahora: () => nube.sincronizar(true) }[n]; if (!f) return { ok: false };
+    const r = await f(a); if (n !== 'clave') usr.audit(quien(), 'nube.' + n, n === 'cambiarDireccion' && r && r.ok ? r.anterior + ' → ' + r.sub : ''); if (n === 'configurar' && r && r.ok) { nube.detener(); nube.iniciar(); }
     return r;
   });
   nube.iniciar(); app.on('before-quit', () => nube.detener());

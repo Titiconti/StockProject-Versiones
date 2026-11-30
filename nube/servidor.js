@@ -33,6 +33,8 @@ const CACHE_VER = 'public, max-age=0, s-maxage=1, stale-while-revalidate=1';
 // Alta automática desde el programa (sin la clave de administración, que nunca va en el instalador): limitada por IP
 // (por hora y por día) y con un tope diario total para que nadie pueda llenar la base creando comercios.
 const REG_IP_MAX = 3, REG_IP_VENTANA = 60 * 60 * 1000, REG_IP_DIA_MAX = 10, REG_DIA_MAX = 200, DIA = 24 * 60 * 60 * 1000;
+// Cambio de dirección del panel: la vieja queda 90 días como alias que redirige (y nadie más la puede tomar); un cambio cada 30 días.
+const ALIAS_DIAS = 90, SUB_CAMBIO_DIAS = 30, SUB_CAMBIOS_POR_HORA = 10;
 // Páginas propias que pueden mandar pedidos del navegador (la actual y la vieja). Las PCs no mandan Origin.
 const ORIGENES = ['https://stockprojectapp.vercel.app', 'https://stock-project-versiones.vercel.app'];
 const LETRAS_CLAVE = 'abcdefghjkmnpqrstuvwxyz23456789';   // sin l, i, o, 0 ni 1: se confunden al dictarlas
@@ -75,7 +77,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   //   lim:<límite>:<ventana> contadores atómicos de intentos.
   // Formato viejo (hasta 5.6.x): "comercios" (lista) y "sesiones" (objeto) enteros. Se copian una vez al formato nuevo y
   // se dejan como estaban (por si hubiera que volver a la versión anterior). "version-datos" = '2' marca la mudanza hecha.
-  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op, hon: id => 'horn:' + id, hor: (id, n) => 'hor:' + id + ':' + n, hopid: (id, op) => 'hopid:' + id + ':' + op };
+  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, alias: s => 'alias:' + s, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op, hon: id => 'horn:' + id, hor: (id, n) => 'hor:' + id + ':' + n, hopid: (id, op) => 'hopid:' + id + ':' + op };
   // estado:<id> cambia en cada envío (aparte de los datos fijos): seq (fotos), inst+ultOp (diferencias), ver (cambia con cada dato
   // nuevo) y modo ('foto' = documento único de las versiones viejas; 'dif' = base:<id> + vd:<id>:<día> con las ventas de cada día).
   const fijos = c => { const r = { ...c }; CAMPOS_ESTADO.forEach(k => delete r[k]); return r; };
@@ -119,6 +121,20 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (!sub) return null;
     const id = await almacen.leer(K.sub(sub)), c = id && await porId(id);
     return c && c.sub === sub ? c : null;
+  }
+  // Dirección vieja de un comercio que la cambió: alias:<sub> = {id, hasta}. Devuelve el comercio dueño si el alias sigue vigente.
+  async function aliasDe(sub) {
+    if (!sub) return null;
+    const t = await almacen.leer(K.alias(sub)); let a = null; try { a = t ? JSON.parse(t) : null; } catch (e) {}
+    if (!a || !(a.hasta > ahora())) return null;
+    const c = await porId(a.id); return c && c.sub !== sub ? c : null;
+  }
+  // Un alias vencido libera la dirección (si no, el reservado sub:<sub> la dejaría tomada para siempre).
+  async function liberarVencida(s) {
+    const t = await almacen.leer(K.alias(s)); if (!t) return;
+    let a = null; try { a = JSON.parse(t); } catch (e) {}
+    if (a && a.hasta > ahora()) return;
+    await almacen.borrar(K.alias(s)); await almacen.borrar(K.sub(s));
   }
   async function porToken(h) {
     if (!h) return null;
@@ -247,7 +263,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   async function alta(nombre, subs, origen, propia) {
     const id = await nuevoId();
     let sub = null;
-    for (const s of subs) if (!RESERVADOS.has(s) && SUB_OK.test(s) && await almacen.crearSiNo(K.sub(s), id)) { sub = s; break; }
+    for (const s of subs) if (!RESERVADOS.has(s) && SUB_OK.test(s) && (await liberarVencida(s), await almacen.crearSiNo(K.sub(s), id))) { sub = s; break; }
     if (!sub) return null;
     const token = nuevoToken(), clave = propia ? propia.trim() : nuevaClave();
     const c = { id, nombre, sub, activo: true, alta: iso(), origen, tokenHash: sha256(token), ultimaSync: null, seq: 0, sesGen: 0 };
@@ -297,6 +313,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       if (!nombre || nombre.length > 80) throw new ErrorHttp(400, 'El nombre es obligatorio (hasta 80 caracteres)');
       if (!SUB_OK.test(sub)) throw new ErrorHttp(400, 'Subdominio inválido: de 3 a 32 letras minúsculas, números o guiones');
       if (RESERVADOS.has(sub)) throw new ErrorHttp(400, 'Ese subdominio está reservado');
+      await liberarVencida(sub);
       if (await almacen.leer(K.sub(sub))) throw new ErrorHttp(409, 'Ese subdominio ya está en uso');
       const r = await alta(nombre, [sub], 'admin');
       if (!r) throw new ErrorHttp(409, 'Ese subdominio ya está en uso');
@@ -442,6 +459,33 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     return json(res, 200, lista.map(x => ({ ...x, nombre: nombres.get(x.comercio) || '' })));
   }
 
+  // ---------- Cambio de la dirección del panel (desde el programa, con el token de la instalación) ----------
+  // POST /direccion-instalacion { nueva }: mismas reglas que el alta (formato, reservados, única con crearSiNo). El id, el token, la clave y los datos
+  // no cambian. La dirección vieja queda de alias 90 días (redirige y nadie más la toma); como máximo un cambio cada 30 días.
+  async function direccionInstalacion(req, res) {
+    if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
+    const c = await instalacion(req, res); if (!c) return;
+    const b = await leerJson(req, LIMITE_CHICO);
+    if (await sumarIntento('direccion|' + c.id, 60 * 60 * 1000) > SUB_CAMBIOS_POR_HORA) throw new ErrorHttp(429, 'Demasiados intentos seguidos. Probá en una hora.');
+    const nueva = typeof b.nueva === 'string' ? b.nueva.trim().toLowerCase() : '';
+    if (!SUB_OK.test(nueva)) throw new ErrorHttp(400, 'Dirección inválida: de 3 a 32 letras minúsculas, números o guiones (sin guiones dobles ni al principio o al final)');
+    if (RESERVADOS.has(nueva)) throw new ErrorHttp(400, 'Esa dirección está reservada: elegí otra');
+    if (nueva === c.sub) throw new ErrorHttp(400, 'Esa ya es la dirección del panel');
+    const desde = c.subCambio ? Date.parse(c.subCambio) : 0;
+    if (desde && ahora() - desde < SUB_CAMBIO_DIAS * DIA) { const prox = new Date(desde + SUB_CAMBIO_DIAS * DIA).toISOString(); return json(res, 429, { error: 'Ya cambiaste la dirección hace poco: podés volver a cambiarla desde el ' + prox.slice(0, 10), proximo: prox }); }
+    await liberarVencida(nueva);
+    const actual = await almacen.leer(K.sub(nueva));
+    if (actual !== null && actual !== c.id) throw new ErrorHttp(409, 'Esa dirección ya está en uso');
+    if (actual === null && !(await almacen.crearSiNo(K.sub(nueva), c.id))) throw new ErrorHttp(409, 'Esa dirección ya está en uso');
+    const vieja = c.sub, hasta = ahora() + ALIAS_DIAS * DIA;
+    await almacen.escribir(K.alias(vieja), JSON.stringify({ id: c.id, desde: iso(), hasta }));
+    if (actual === c.id) await almacen.borrar(K.alias(nueva));   // volvió a una dirección suya que todavía era alias
+    c.sub = nueva; c.subCambio = iso(); await guardar(c);
+    console.log(`[direccion] ${c.id}: ${vieja} → ${nueva}`);
+    const base = baseDe(req);
+    return json(res, 200, { ok: true, id: c.id, sub: nueva, anterior: vieja, aliasHasta: new Date(hasta).toISOString(), panel: dominioBase ? `https://${nueva}.${dominioBase}` : (base || '') + '/c/' + nueva });
+  }
+
   // ---------- Panel del comercio ----------  // Devuelve { k, s } de la sesión válida para ese comercio, o null.
   async function sesionDe(req, c) {
     const t = cookieSesion(req);
@@ -561,7 +605,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       const d = String(u.searchParams.get('domain') || '').toLowerCase().replace(/\.$/, '');
       let ok = false;
       if (dominioBase && d === dominioBase) ok = true;
-      else if (dominioBase && d.endsWith('.' + dominioBase)) { const s = d.slice(0, -dominioBase.length - 1), c = SUB_BUSCAR.test(s) ? await porSub(s) : null; ok = !!(c && c.activo); }
+      else if (dominioBase && d.endsWith('.' + dominioBase)) { const s = d.slice(0, -dominioBase.length - 1), c = SUB_BUSCAR.test(s) ? (await porSub(s) || await aliasDe(s)) : null; ok = !!(c && c.activo); }
       return json(res, ok ? 200 : 404, { ok });
     }
     if (ruta === '/ingesta') return ingesta(req, res);
@@ -570,6 +614,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (ruta === '/ingesta/ack') return ackPrecios(req, res);
     if (ruta === '/registro') return registro(req, res);
     if (ruta === '/clave-instalacion') return claveInstalacion(req, res);
+    if (ruta === '/direccion-instalacion') return direccionInstalacion(req, res);
     if (ruta === '/api/incidente') return incidente(req, res);
 
     const sub = subDe(req);
@@ -593,6 +638,14 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       }
     }
     if (!c) c = sub ? await porSub(sub) : null;
+    if (!c && sub) {   // dirección vieja (alias vigente): 308 a la nueva, conservando el camino y los parámetros
+      const nuevo = await aliasDe(sub);
+      if (nuevo && nuevo.activo) {
+        req.resume();
+        const destino = req.spPrefijo ? req.url.replace(/^\/c\/[^/?]+/i, '/c/' + nuevo.sub) : (dominioBase ? 'https://' + nuevo.sub + '.' + dominioBase + req.url : '');
+        if (destino) { res.writeHead(308, { Location: destino, 'Cache-Control': 'no-store' }); return res.end(); }
+      }
+    }
     if (esApi) return api(req, res, ruta, c);
     if (req.method !== 'GET' && req.method !== 'HEAD') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'GET' }); }
     if (sub === null) return html(res, 200, pagina('StockProject', 'Para ver tu negocio entrá con la dirección de tu comercio. Te la dio quien te instaló el programa.'));
