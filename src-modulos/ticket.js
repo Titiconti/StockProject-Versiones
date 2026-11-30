@@ -38,7 +38,9 @@ TK.html=(s,sh,d)=>{const c=TK.cfg(),fis=TK.fiscal(s),f=fis?s.fe:null,e=f&&f.emis
   const rc=f&&f.receptor||{},dc={80:'CUIT',86:'CUIL',96:'DNI'}[rc.docTipo],cli=fis?(dc?dc+' '+esc(rc.docNro):'Consumidor final'):(s.cname?esc(s.cname):'');
   const vuelto=s.pay==='Efectivo'&&s.rec>0?tkFila('Recibido',fmt(s.rec))+tkFila('Vuelto',fmt(Math.max(0,Math.round((s.rec-s.total)*100)/100))):'';
   const fecha=d.toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
-  return `${TK.logoHtml()}<div style="text-align:center"><b style="font-size:15px">${esc(sh.n||'StockProject')}</b>${comercio.filter(Boolean).map(x=>'<br>'+x).join('')}${c.head?'<br>'+tkLineas(c.head):''}</div><hr>`
+  // Sin nombre propio del comercio no se pone el nuestro arriba: StockProject solo va en la firma chica del final.
+  const nomTk=String(sh.n||'').trim(),cab=[nomTk&&nomTk!=='StockProject'?`<b style="font-size:15px">${esc(nomTk)}</b>`:'',...comercio,c.head?tkLineas(c.head):''].filter(Boolean);
+  return `${TK.logoHtml()}${cab.length?`<div style="text-align:center">${cab.join('<br>')}</div><hr>`:''}`
   +(s.nc?(fis?tkTitulo('NOTA DE CRÉDITO '+esc(f.letra||''),'N.º '+esc(fa?FA.num(f):'')+(s.orig&&fa?'<br>Comprobante asociado:<br>'+esc(FA.nombre(s.orig)):'')):tkTitulo('COMPROBANTE DE DEVOLUCIÓN','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0'))):fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
   +tkFila('Fecha',fecha)+(cli?tkFila('Cliente',cli):'')+(fis&&dc&&fa?'<div style="font-size:11px">'+esc(FA.COND[rc.condIva]||'')+'</div>':'')+'<hr>'
   +s.items.map(TK.item).join('')+'<hr>'
