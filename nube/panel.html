@@ -351,12 +351,12 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     if (!foto()) { cont.appendChild(sinDatos()); return; }
     var F = foto(), vs = ventas().filter(function (x) { return !x.v.anulada; });
     var ahora = Date.now(), h0 = diasAtras(0), a0 = diasAtras(1), d30 = diasAtras(29);
-    var hoy = 0, nHoy = 0, devHoy = 0, ayer = 0, ayerHora = 0, medios = {}, prods = {}, dias = [], i;
+    var hoy = 0, nHoy = 0, devHoy = 0, nAyerHora = 0, ayer = 0, ayerHora = 0, medios = {}, prods = {}, dias = [], i;
     for (i = 13; i >= 0; i--) dias.push({ t: diasAtras(i), total: 0, n: 0 });
     vs.forEach(function (x) {
       var tot = num(x.v.total);
       if (x.t >= h0) { hoy += tot; if (!x.v.dev) nHoy++; else devHoy -= tot; var p = txt(x.v.pago) || 'Sin especificar'; medios[p] = (medios[p] || 0) + tot; }
-      else if (x.t >= a0) { ayer += tot; if (x.t - a0 <= ahora - h0) ayerHora += tot; }
+      else if (x.t >= a0) { ayer += tot; if (x.t - a0 <= ahora - h0) { ayerHora += tot; if (!x.v.dev) nAyerHora++; } }
       for (var j = dias.length - 1; j >= 0; j--) if (x.t >= dias[j].t) { if (j === dias.length - 1 || x.t < dias[j + 1].t) { dias[j].total += tot; if (!x.v.dev) dias[j].n++; } break; }
       if (x.t >= d30) lista(x.v.items).forEach(function (it) {
         var k = txt(it.n) || 'Sin nombre', o = prods[k] || (prods[k] = { n: k, q: 0, t: 0, u: it.u });
@@ -364,6 +364,12 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       });
     });
 
+    // Comparación con ayer a esta hora (sin división por cero: si ayer no hubo ventas, lo dice).
+    function vsAyer(cur, prev) {
+      if (!(Math.abs(prev) > 0.0049)) return h('div', { class: 'comp' }, 'Sin datos de ayer para comparar');
+      var p = (cur - prev) / Math.abs(prev) * 100;
+      return h('div', { class: 'comp' }, h('b', { class: p >= 0 ? 'sube' : 'baja' }, (p >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(p)) + '%'), ' vs ayer');
+    }
     // Vendido hoy
     var comp;
     if (ayerHora > 0) {
@@ -374,8 +380,8 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     g.appendChild(tarjeta('Vendido hoy', '',
       h('div', { class: 'grande' }, corta(hoy)), comp,
       h('div', { class: 'duo' },
-        h('div', null, h('div', { class: 'rot' }, 'Ventas'), h('div', { class: 'medio' }, String(nHoy))),
-        h('div', null, h('div', { class: 'rot' }, 'Ticket promedio'), h('div', { class: 'medio' }, nHoy ? corta(hoy / nHoy) : '—'))),
+        h('div', null, h('div', { class: 'rot' }, 'Ventas'), h('div', { class: 'medio' }, String(nHoy)), vsAyer(nHoy, nAyerHora)),
+        h('div', null, h('div', { class: 'rot' }, 'Ticket promedio'), h('div', { class: 'medio' }, nHoy ? corta(hoy / nHoy) : '—'), vsAyer(nHoy ? hoy / nHoy : 0, nAyerHora ? ayerHora / nAyerHora : 0))),
       h('p', { class: 'comp' }, 'Ayer en total: ', h('b', null, corta(ayer))),
       devHoy > 0 ? h('p', { class: 'comp' }, 'Devoluciones de hoy: ', h('b', null, corta(devHoy)), ' (ya descontadas)') : null));
 
