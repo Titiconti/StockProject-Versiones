@@ -1,5 +1,9 @@
 # Novedades de StockProject
 
+## 5.9.1
+- Íconos en el menú para **Precios** y **Comprobantes**.
+- **Ticket:** si el comercio no cargó su nombre, ya no aparece "StockProject" arriba; nuestra firma queda solo abajo y chica.
+
 ## 5.9.0
 - **Ticket más claro:** fácil de leer, una sola plantilla, sin pedir Ingresos Brutos y con impresión directa opcional para ticketeras (ESC/POS).
 - **Precios seguros:** si un empleado baja un precio, espera la aprobación del dueño (desde la PC o el celular); las subas se aplican al momento. Un precio cambiado en el carrito cuenta como descuento con motivo, y todo queda registrado y en Reportes.
