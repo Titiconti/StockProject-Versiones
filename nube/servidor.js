@@ -34,6 +34,8 @@ const CACHE_VER = 'public, max-age=0, s-maxage=1, stale-while-revalidate=1';
 // (por hora y por día) y con un tope diario total para que nadie pueda llenar la base creando comercios.
 const REG_IP_MAX = 3, REG_IP_VENTANA = 60 * 60 * 1000, REG_IP_DIA_MAX = 10, REG_DIA_MAX = 200, DIA = 24 * 60 * 60 * 1000;
 // Cambio de dirección del panel: la vieja queda 90 días como alias que redirige (y nadie más la puede tomar); un cambio cada 30 días.
+// Cuentas (varios locales de un dueño): máximo de locales y vida del código de vinculación.
+const MAX_LOCALES = 10, VINC_MS = 15 * 60 * 1000;
 const ALIAS_DIAS = 90, SUB_CAMBIO_DIAS = 30, SUB_CAMBIOS_POR_HORA = 10;
 // Páginas propias que pueden mandar pedidos del navegador (la actual y la vieja). Las PCs no mandan Origin.
 const ORIGENES = ['https://stockprojectapp.vercel.app', 'https://stock-project-versiones.vercel.app'];
@@ -77,7 +79,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   //   lim:<límite>:<ventana> contadores atómicos de intentos.
   // Formato viejo (hasta 5.6.x): "comercios" (lista) y "sesiones" (objeto) enteros. Se copian una vez al formato nuevo y
   // se dejan como estaban (por si hubiera que volver a la versión anterior). "version-datos" = '2' marca la mudanza hecha.
-  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, alias: s => 'alias:' + s, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op, hon: id => 'horn:' + id, hor: (id, n) => 'hor:' + id + ':' + n, hopid: (id, op) => 'hopid:' + id + ':' + op };
+  const K = { cmds: id => 'cmds:' + id, cola: h => 'cola:' + h, cmdv: id => 'cmdv:' + id, base: id => 'base:' + id, vd: (id, d) => 'vd:' + id + ':' + d, com: id => 'comercio:' + id, sub: s => 'sub:' + s, tok: h => 'token:' + h, ses: h => 'sesion:' + h, est: id => 'estado:' + id, foto: id => 'foto:' + id, alias: s => 'alias:' + s, cta: id => 'cuenta:' + id, vinc: h => 'vinc:' + h, vincUso: h => 'vinc-uso:' + h, cobron: id => 'cobron:' + id, cobro: (id, n) => 'cobro:' + id + ':' + n, copid: (id, op) => 'copid:' + id + ':' + op, hon: id => 'horn:' + id, hor: (id, n) => 'hor:' + id + ':' + n, hopid: (id, op) => 'hopid:' + id + ':' + op };
   // estado:<id> cambia en cada envío (aparte de los datos fijos): seq (fotos), inst+ultOp (diferencias), ver (cambia con cada dato
   // nuevo) y modo ('foto' = documento único de las versiones viejas; 'dif' = base:<id> + vd:<id>:<día> con las ventas de cada día).
   const fijos = c => { const r = { ...c }; CAMPOS_ESTADO.forEach(k => delete r[k]); return r; };
@@ -89,7 +91,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   const datos = sincro.crear({ almacen, K, comprimir, descomprimir, ahora });
   const memoVer = new Map(), MEMO_VER_MS = 10000;
   const verDe = c => sha256(c.id + ':' + (c.ver || 0) + ':' + (c.cmdv || 0)).slice(0, 12);
-  const publico = c => ({ id: c.id, nombre: c.nombre, sub: c.sub, activo: c.activo, alta: c.alta, ultimaSync: c.ultimaSync });
+  const publico = c => ({ id: c.id, nombre: c.nombre, sub: c.sub, cuenta: c.cuenta || null, activo: c.activo, alta: c.alta, ultimaSync: c.ultimaSync });
 
   let mudado = false;
   async function mudar() {
@@ -508,6 +510,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
 
   // ---------- Panel del comercio ----------  // Devuelve { k, s } de la sesión válida para ese comercio, o null.
   async function sesionDe(req, c) {
+    if (req.spSesion) return req.spSesion;   // el dueño de una cuenta ya fue validado para este local (panelCuenta) o el camino rápido del comercio
     const t = cookieSesion(req);
     if (!t) return null;
     const k = sha256(t), txt = await almacen.leer(K.ses(k));
@@ -589,13 +592,13 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       // Solo un identificador opaco del último dato y si está desactualizado: nada del negocio, así que puede guardarse
       // 1 s en la CDN (la dirección incluye el comercio, no se mezclan). Los demás celulares comparten la misma consulta.
       const viejo = !c.ultimaSync || ahora() - Date.parse(c.ultimaSync) > FRESCURA_MS;
-      return json(res, 200, { v: verDe(c), viejo }, { 'Cache-Control': CACHE_VER });
+      return json(res, 200, { v: verDe(c), viejo }, { 'Cache-Control': req.spCuentaInfo ? 'no-store' : CACHE_VER });
     }
     let foto = 'null';
     try { foto = await datos.leerFoto(c); }
     catch (e) { console.error(`[datos] foto ilegible de ${c.id}`); foto = 'null'; }
     const cambios = c.cmdv > 0 ? await datos.leerCambios(c) : [], cobros = c.cmdv > 0 ? await datos.leerCobros(c) : [], pedidosHorario = c.cmdv > 0 ? await datos.leerHorarios(c) : [], t = ahora(), viejo = !c.ultimaSync || foto === 'null' || t - Date.parse(c.ultimaSync) > FRESCURA_MS;
-    return json(res, 200, `{"negocio":${JSON.stringify({ nombre: c.nombre })},"foto":${foto},"ultimaSync":${JSON.stringify(foto === 'null' ? null : c.ultimaSync)},"ahora":${JSON.stringify(new Date(t).toISOString())},"desactualizado":${viejo},"ver":${JSON.stringify(verDe(c))},"cambios":${JSON.stringify(cambios)},"cobros":${JSON.stringify(cobros)},"pedidosHorario":${JSON.stringify(pedidosHorario)}}`);
+    return json(res, 200, `{"negocio":${JSON.stringify({ nombre: c.nombre })},"foto":${foto},"ultimaSync":${JSON.stringify(foto === 'null' ? null : c.ultimaSync)},"ahora":${JSON.stringify(new Date(t).toISOString())},"desactualizado":${viejo},"ver":${JSON.stringify(verDe(c))},"cambios":${JSON.stringify(cambios)},"cobros":${JSON.stringify(cobros)},"pedidosHorario":${JSON.stringify(pedidosHorario)}${req.spCuentaInfo ? ',"cuenta":' + JSON.stringify(req.spCuentaInfo) : ''}}`);
   }
   // Sesión primero (GET sesión + MGET comercio/estado = 2 comandos): se evita buscar el comercio por su dirección (1 más).
   // Si algo no cuadra devuelve null y el pedido sigue por el camino de siempre, con los mismos errores.
@@ -604,6 +607,138 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     const k = sha256(t), txt = await almacen.leer(K.ses(k)); if (!txt) return null;
     const s = JSON.parse(txt), c = s.vence > ahora() ? await porId(s.id) : null;
     return c && c.activo && c.sub === sub && (s.gen || 0) === (c.sesGen || 0) ? { c, x: { k, s } } : null;
+  }
+
+  // ---------- Cuentas: varios locales de un mismo dueño (fase 1) ----------
+  // Una cuenta agrupa comercios existentes (cada uno sigue con su token, foto, cola y dirección). cuenta:<id> = { nombre, sub, locales[], clave del dueño }.
+  // La dirección de la cuenta comparte el espacio de sub:<sub> con los comercios (nadie la repite). El dueño entra por /cuenta/<sub>, elige un local
+  // (la sesión guarda cuál) y el resto del panel funciona igual que el de un comercio, pero solo sobre los locales de SU cuenta.
+  // shortcut: el dueño tiene una sola clave guardada en la cuenta y la lista de locales se reescribe entera sin bloqueo; la fase 3 pasa a accesos por persona.
+  const cuentaPorId = async id => { const t = /^cta_\d+$/.test(String(id)) ? await almacen.leer(K.cta(id)) : null; try { return t ? JSON.parse(t) : null; } catch (e) { return null; } };
+  async function cuentaPorSub(sub) { const id = await almacen.leer(K.sub(sub)); return id ? cuentaPorId(id) : null; }
+  const guardarCuenta = cu => almacen.escribir(K.cta(cu.id), JSON.stringify(cu));
+  const urlCuenta = (req, sub) => (baseDe(req) || '') + '/cuenta/' + sub;
+  const nombreLocal = (x, defecto) => { const n = typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : ''; if (!n) return defecto; if (n.length < 2 || n.length > 60) throw new ErrorHttp(400, 'El nombre del local tiene que tener entre 2 y 60 caracteres'); return n; };
+  // POST /cuenta-instalacion { nombre?, local? } (token de la instalación): crea una cuenta con este comercio como primer local. El dueño entra con la clave
+  // actual del panel de ese comercio (se copia su hash; la clave en claro nunca se conoce).
+  async function convertirEnCuenta(req, res) {
+    if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
+    const c = await instalacion(req, res); if (!c) return;
+    const b = await leerJson(req, LIMITE_CHICO);
+    if (c.cuenta) throw new ErrorHttp(409, 'Este local ya pertenece a una cuenta');
+    if (await sumarIntento('cuenta-nueva|' + c.id, 60 * 60 * 1000) > 5) throw new ErrorHttp(429, 'Demasiados intentos seguidos. Probá en una hora.');
+    const nombre = nombreLocal(b.nombre, c.nombre), local = nombreLocal(b.local, c.nombre);
+    const id = 'cta_' + String(await almacen.sumar('ids:cuenta')).padStart(3, '0'); let sub = null;
+    for (const s of subsPara(nombre + ' cuenta')) if (!RESERVADOS.has(s) && SUB_OK.test(s) && (await liberarVencida(s), await almacen.crearSiNo(K.sub(s), id))) { sub = s; break; }
+    if (!sub) throw new ErrorHttp(409, 'No se encontró una dirección libre para la cuenta');
+    await guardarCuenta({ id, nombre, sub, creada: iso(), locales: [c.id], claveHash: c.claveHash, claveSalt: c.claveSalt, claveTipo: c.claveTipo, sesGen: 0 });
+    c.cuenta = id; c.localNombre = local; await guardar(c);
+    console.log(`[cuenta] ${id} creada con ${c.id}`);
+    return json(res, 201, { ok: true, cuenta: { id, nombre, sub, panel: urlCuenta(req, sub) }, local: c.id });
+  }
+  // POST /vincular { codigo, local } : une este local a la cuenta que generó el código (un solo uso, vence a los 15 min). Con el token de una instalación
+  // existente se une ese comercio; sin token se crea el comercio nuevo (y se devuelve su token y su clave, como el registro). Cualquier código malo da el mismo error.
+  async function vincular(req, res) {
+    if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
+    const conToken = !!bearer(req), ip = ipDe(req);
+    if (await sumarIntento('vincular|' + ip, 60 * 60 * 1000) > 10) { req.resume(); return json(res, 429, { error: 'Demasiados intentos. Probá en una hora.' }); }
+    let c = null; if (conToken) { c = await instalacion(req, res); if (!c) return; }
+    const b = await leerJson(req, LIMITE_CHICO), malo = () => new ErrorHttp(400, 'El código no es válido o ya venció: pedile uno nuevo al dueño');
+    const codigo = String(b.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (codigo.length !== 8) throw malo();
+    const h = sha256(codigo), t = await almacen.leer(K.vinc(h)); let v = null; try { v = t ? JSON.parse(t) : null; } catch (e) {}
+    if (!v || !(v.vence > ahora())) throw malo();
+    const cu = await cuentaPorId(v.cuenta); if (!cu) throw malo();
+    if (cu.locales.length >= MAX_LOCALES) throw new ErrorHttp(409, 'La cuenta ya tiene ' + MAX_LOCALES + ' locales');
+    if (c && c.cuenta) throw new ErrorHttp(409, 'Este local ya pertenece a una cuenta');
+    const local = nombreLocal(b.local, c ? c.nombre : '');
+    if (!local) throw new ErrorHttp(400, 'Escribí el nombre del local');
+    if (!c) {   // comercio nuevo: cuenta contra los mismos topes de altas que /registro
+      if (await sumarIntento('registro|' + ip, REG_IP_VENTANA) > REG_IP_MAX) return json(res, 429, { error: 'Se crearon demasiados paneles desde esta conexión. Probá en una hora.' });
+      if (await sumarIntento('registro|total', DIA) > REG_DIA_MAX) return json(res, 503, { error: 'Hoy no se pueden crear más paneles. Probá mañana.' });
+    }
+    if (!(await almacen.crearSiNo(K.vincUso(h), '1', 24 * 3600 * 1000))) throw malo();   // un solo uso, aunque lleguen dos pedidos a la vez
+    let nuevo = null;
+    if (!c) {
+      nuevo = await alta(local, subsPara(local), 'vincular');
+      if (!nuevo) { await almacen.borrar(K.vincUso(h)); throw new ErrorHttp(409, 'No se encontró una dirección libre para ese nombre'); }
+      c = await porId(nuevo.id);
+    }
+    c.cuenta = cu.id; c.localNombre = local; await guardar(c);
+    cu.locales.push(c.id); await guardarCuenta(cu); await almacen.borrar(K.vinc(h));
+    console.log(`[cuenta] ${cu.id} + ${c.id}`);
+    const cta = { id: cu.id, nombre: cu.nombre, sub: cu.sub, panel: urlCuenta(req, cu.sub) };
+    return json(res, nuevo ? 201 : 200, { ok: true, cuenta: cta, local: c.id, ...(nuevo ? { id: nuevo.id, sub: nuevo.sub, token: nuevo.token, clave: nuevo.clave, panel: dominioBase ? `https://${nuevo.sub}.${dominioBase}` : (baseDe(req) || '') + '/c/' + nuevo.sub } : {}) });
+  }
+  // Sesión del dueño de una cuenta: { k, s } con s.local = el local elegido (siempre uno de la cuenta), o null.
+  async function sesionCuenta(req, cu) {
+    const t = cookieSesion(req); if (!t) return null;
+    const k = sha256(t), txt = await almacen.leer(K.ses(k)); if (!txt) return null;
+    const s = JSON.parse(txt);
+    if (s.vence <= ahora()) { await almacen.borrar(K.ses(k)); return null; }
+    if (s.cuenta !== cu.id || (s.gen || 0) !== (cu.sesGen || 0)) return null;
+    return { k, s: { ...s, local: cu.locales.includes(s.local) ? s.local : cu.locales[0] || null } };
+  }
+  async function infoCuenta(cu, actual) {
+    const filas = cu.locales.length ? await almacen.leerVarios(cu.locales.map(K.com)) : [];
+    return { nombre: cu.nombre, rol: 'dueño', actual, max: MAX_LOCALES, locales: cu.locales.map((id, i) => { let x = {}; try { x = JSON.parse(filas[i]) || {}; } catch (e) {} return { id, nombre: x.localNombre || x.nombre || id, activo: x.activo !== false }; }) };
+  }
+  const nuevoCodigo = () => Array.from({ length: 8 }, () => LETRAS_CLAVE[crypto.randomInt(LETRAS_CLAVE.length)]).join('').toUpperCase();
+  async function panelCuenta(req, res, mq) {
+    const s0 = mq[1].toLowerCase(); let ruta = mq[2] || '/'; req.spPrefijo = '/cuenta/' + s0;
+    const esApi = ruta.startsWith('/api/'); if (!esApi && ruta !== '/') { req.resume(); return json(res, 404, { error: 'No existe' }); }
+    const cu = SUB_BUSCAR.test(s0) ? await cuentaPorSub(s0) : null;
+    if (!esApi) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'GET' }); }
+      if (!cu) return html(res, 404, pagina('Cuenta no encontrada', 'Revisá que la dirección esté bien escrita.'));
+      return html(res, 200, PANEL.replace(/(['"`])\/api\//g, '$1' + req.spPrefijo + '/api/'));
+    }
+    if (!cu) { req.resume(); return json(res, 404, { error: 'Cuenta no encontrada' }); }
+    const solo = m => { if (req.method !== m) { req.resume(); json(res, 405, { error: 'Método no permitido' }, { Allow: m }); return false; } return true; };
+    if (ruta === '/api/login') {
+      if (!solo('POST')) return;
+      const kf = await frenoLogin(req, res, cu); if (!kf) return;
+      const b = await leerJson(req, LIMITE_CHICO);
+      if (!claveBien(cu, b.clave)) return json(res, 401, { error: 'Clave incorrecta' });
+      await olvidar(kf, LOGIN_VENTANA);
+      const token = crypto.randomBytes(32).toString('hex');
+      await almacen.escribir(K.ses(sha256(token)), JSON.stringify({ cuenta: cu.id, rol: 'dueño', local: cu.locales[0] || null, vence: ahora() + SESION_SEG * 1000, gen: cu.sesGen || 0 }), SESION_SEG * 1000);
+      return json(res, 200, { ok: true }, { 'Set-Cookie': ponerCookie(req, token, SESION_SEG) });
+    }
+    if (ruta === '/api/logout') {
+      if (!solo('POST')) return; req.resume();
+      const x = await sesionCuenta(req, cu); if (x) await almacen.borrar(K.ses(x.k));
+      return json(res, 200, { ok: true }, { 'Set-Cookie': ponerCookie(req, '', 0) });
+    }
+    const x = await sesionCuenta(req, cu); if (!x) { req.resume(); return json(res, 401, { error: 'Sesión no válida' }); }
+    if (ruta === '/api/local') {   // elegir el local que se mira (tiene que ser uno de la cuenta)
+      if (!solo('POST')) return; const b = await leerJson(req, LIMITE_CHICO);
+      if (typeof b.local !== 'string' || !cu.locales.includes(b.local)) return json(res, 404, { error: 'Ese local no está en tu cuenta' });
+      await almacen.escribir(K.ses(x.k), JSON.stringify({ ...x.s, local: b.local }), Math.max(1, x.s.vence - ahora()));
+      return json(res, 200, { ok: true });
+    }
+    if (ruta === '/api/vincular') {   // código de un solo uso para agregar un local (se escribe en la PC del local nuevo)
+      if (!solo('POST')) return; req.resume();
+      if (await sumarIntento('vincular-codigo|' + cu.id, 60 * 60 * 1000) > 10) return json(res, 429, { error: 'Demasiados códigos seguidos. Probá en una hora.' });
+      if (cu.locales.length >= MAX_LOCALES) return json(res, 409, { error: 'La cuenta ya tiene ' + MAX_LOCALES + ' locales' });
+      const codigo = nuevoCodigo(); await almacen.escribir(K.vinc(sha256(codigo)), JSON.stringify({ cuenta: cu.id, vence: ahora() + VINC_MS }), VINC_MS);
+      return json(res, 201, { codigo: codigo.slice(0, 4) + '-' + codigo.slice(4), vence: new Date(ahora() + VINC_MS).toISOString() });
+    }
+    if (ruta === '/api/desvincular') {   // saca el local de la cuenta: no borra ni cambia ningún dato del local
+      if (!solo('POST')) return; const b = await leerJson(req, LIMITE_CHICO);
+      if (typeof b.local !== 'string' || !cu.locales.includes(b.local)) return json(res, 404, { error: 'Ese local no está en tu cuenta' });
+      const c = await porId(b.local); if (c) { delete c.cuenta; delete c.localNombre; await guardar(c); }
+      cu.locales = cu.locales.filter(i => i !== b.local); await guardarCuenta(cu);
+      console.log(`[cuenta] ${cu.id} - ${b.local}`);
+      return json(res, 200, { ok: true });
+    }
+    if (!['/api/datos', '/api/ver', '/api/precio', '/api/cobro', '/api/horario'].includes(ruta)) { req.resume(); return json(res, 404, { error: 'No existe' }); }
+    const c = x.s.local ? await porId(x.s.local) : null;
+    if (!c) {   // cuenta sin locales: solo los datos de la cuenta
+      if (ruta !== '/api/datos') { req.resume(); return json(res, 404, { error: 'La cuenta no tiene locales' }); }
+      return json(res, 200, { negocio: { nombre: cu.nombre }, foto: null, ultimaSync: null, ahora: iso(), desactualizado: true, ver: 'sin', cambios: [], cobros: [], pedidosHorario: [], cuenta: await infoCuenta(cu, null) });
+    }
+    req.spSesion = x; req.spCuentaInfo = await infoCuenta(cu, c.id);
+    return api(req, res, ruta, c);
   }
 
   // ---------- Enrutador ----------
@@ -635,6 +770,9 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (ruta === '/registro') return registro(req, res);
     if (ruta === '/clave-instalacion') return claveInstalacion(req, res);
     if (ruta === '/direccion-instalacion') return direccionInstalacion(req, res);
+    if (ruta === '/cuenta-instalacion') return convertirEnCuenta(req, res);
+    if (ruta === '/vincular') return vincular(req, res);
+    const mq = /^\/cuenta\/([^/]+)(\/.*)?$/.exec(ruta); if (mq) return panelCuenta(req, res, mq);
     if (ruta === '/api/incidente') return incidente(req, res);
 
     const sub = subDe(req);

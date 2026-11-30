@@ -6,7 +6,7 @@ const AC={};
 AC.F=d=>new Date(d).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
 AC.N=n=>'N.º '+String(n).padStart(6,'0');
 AC.TIPOS={venta:'Ventas',anulacion:'Anulaciones',cobro:'Cobros de deudas',caja:'Caja',baja:'Bajas de stock',pedido:'Pedidos y recepciones',ajuste:'Ajustes de inventario y productos',finanzas:'Finanzas'};
-AC.AJN={'stock.lote_agregado':'Lote agregado','stock.lote_eliminado':'Lote eliminado','stock.ingreso':'Ingreso de stock','producto.precio':'Cambio de precio o costo','producto.eliminado':'Producto eliminado','venta.corregida':'Venta cargada para corregir','venta.devolucion':'Devolución en efectivo (stock devuelto)','nube.direccion':'Dirección del panel del celular'};
+AC.AJN={'stock.lote_agregado':'Lote agregado','stock.lote_eliminado':'Lote eliminado','stock.ingreso':'Ingreso de stock','producto.precio':'Cambio de precio o costo','producto.eliminado':'Producto eliminado','venta.corregida':'Venta cargada para corregir','venta.devolucion':'Devolución en efectivo (stock devuelto)','nube.direccion':'Dirección del panel del celular','nube.cuenta':'Cuenta de varios locales'};
 AC.lista=()=>{const L=[],add=(d,g,acc,user,txt)=>{if(d)L.push({d,g,acc,user:user||'Sin registrar',txt})};
   db.sales.forEach(s=>{add(s.date,'venta','Venta',s.user,`${AC.N(s.id)} · ${fmt(s.total)} · ${s.pay}${s.cname?' · '+s.cname:''}`);if(s.void)add(s.voidAt,'anulacion','Venta anulada',s.voidBy,`${AC.N(s.id)} · ${fmt(s.total)}`)});
   db.pays.forEach(p=>add(p.date,'cobro','Cobro de deuda',p.user,`${(cl$(p.cid)||{name:'Cliente'}).name} · ${fmt(p.amount)} (${p.method})`));
