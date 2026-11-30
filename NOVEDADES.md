@@ -3,6 +3,8 @@
 ## 5.9.1
 - Íconos en el menú para **Precios** y **Comprobantes**.
 - **Ticket:** si el comercio no cargó su nombre, ya no aparece "StockProject" arriba; nuestra firma queda solo abajo y chica.
+- **Caja para empleados:** cada empleado entra a Caja y ve solo sus cajas, para controlar su cierre y dejarle una observación al dueño.
+- **Panel del celular:** registro de los últimos cambios de precio (quién, cuándo, antes y después) y cambio de la dirección del panel desde Configuración.
 
 ## 5.9.0
 - **Ticket más claro:** fácil de leer, una sola plantilla, sin pedir Ingresos Brutos y con impresión directa opcional para ticketeras (ESC/POS).
