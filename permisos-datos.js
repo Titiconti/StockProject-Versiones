@@ -31,6 +31,15 @@ const esMargen = k => /margen/i.test(k);
 const esPrecio = k => /^(price|tramos|minimo)$/.test(k) || /precio/i.test(k);
 const FIN_LISTAS = ['mov', 'pagar', 'emp', 'banco'];
 
+// Precio efectivo de un producto para una cantidad (precio base y precios por cantidad; por peso no hay tramos).
+const efectivo = (p, q) => { let b = Number(p.price) || 0; if (p.unidad !== 'kg') [...lista(p.tramos)].sort((x, y) => x.desde - y.desde).forEach(t => { if (q >= t.desde) b = Number(t.precio) || 0; }); return b; };
+// ¿El producto nuevo quedó más barato que el anterior, en alguna cantidad, más que el margen permitido (en %)?
+function bajaPrecio(v, p, margen) {
+  const qs = new Set([1, ...lista(v.tramos).map(t => t.desde), ...lista(p.tramos).map(t => t.desde)]);
+  for (const q of qs) { const antes = efectivo(v, q), ahora = efectivo(p, q); if (ahora < antes && (antes - ahora) / antes * 100 > margen + 1e-9) return true; }
+  return false;
+}
+
 function ventas(a, o, tiene) {
   // Solo importa si una venta se anuló o se quitó; el resto de una venta registrada ya lo bloquea validar.js.
   const d = diferencias(a.sales, o.sales, s => ({ void: !!s.void }));
@@ -39,6 +48,18 @@ function ventas(a, o, tiene) {
   const viejas = new Map(lista(a.sales).map(s => [s.id, s]));
   if (lista(o.sales).some(s => viejas.has(s.id) && lista(s.devs).length > lista(viejas.get(s.id).devs).length) && !tiene('devoluciones', 'crear')) return 'Tu usuario no puede hacer devoluciones';
   if (d.altas.some(s => Number(s.disc) > 0) && !tiene('descuentos', 'crear')) return 'Tu usuario no puede aplicar descuentos';
+  // Precio cambiado en el carrito = descuento: pide descuentos.crear y un motivo. Sin ese permiso tampoco se puede vender por debajo del precio de lista.
+  const conPrecioCambiado = d.altas.filter(s => lista(s.items).some(i => i && i.ov));
+  if (conPrecioCambiado.length && !tiene('descuentos', 'crear')) return 'Tu usuario no puede cambiar el precio en una venta (es un descuento)';
+  if (conPrecioCambiado.some(s => lista(s.items).some(i => i && i.ov && !String(i.motivo || '').trim()))) return 'El cambio de precio en una venta necesita un motivo';
+  if (!tiene('descuentos', 'crear')) {
+    const prods = new Map(lista(o.prods).map(p => [p.id, p]));
+    for (const s of d.altas) for (const i of lista(s.items)) {
+      const p = i && !i.porImporte && prods.get(i.id); if (!p) continue;
+      const lista0 = efectivo(p, Number(i.qty) || 1), esperado = Math.round(Math.round(lista0 * 100) * (100 - (Number(s.disc) || 0)) / 100) / 100;
+      if (Number(i.price) < esperado - 0.011) return 'Tu usuario no puede vender por debajo del precio de lista';
+    }
+  }
   const viejos = new Map(lista(a.sales).map(s => [s.id, s]));
   const anuladas = d.cambios.filter(s => !(viejos.get(s.id) || {}).void && s.void).length;
   if (anuladas && !tiene('anulacion', 'crear')) return 'Tu usuario no puede anular ventas ya registradas';
@@ -57,6 +78,11 @@ function productos(a, o, tiene) {
   if (toca(esPrecio) && !tiene('precios', 'editar')) return 'Tu usuario no puede cambiar precios de venta';
   if (costoManual && !tiene('costos', 'editar')) return 'Tu usuario no puede cambiar costos';
   if (toca(esMargen) && !tiene('margenes', 'editar')) return 'Tu usuario no puede cambiar márgenes';
+  // Las SUBAS de precio son libres; las BAJAS (más allá del margen que fijó el dueño) solo las hace quien aprueba precios: el resto las pide (db.preciosPend).
+  if (!tiene('precios', 'aprobar')) {
+    const margen = Number((a.cfg || {}).precioMargen) || 0;
+    if (d.cambios.some(p => viejos.has(p.id) && bajaPrecio(viejos.get(p.id), p, margen))) return 'Bajar un precio necesita aprobación: queda pendiente hasta que lo apruebe el dueño';
+  }
   // Un producto nuevo no puede traer costo si no podés cargar costos (las promos y variantes lo calculan solas).
   if (d.altas.some(p => Number(p.cost) > 0 && p.tipo !== 'promo' && p.padre == null) && !tiene('costos', 'editar')) return 'Tu usuario no puede cargar costos';
   return null;
@@ -126,6 +152,7 @@ function configuracion(a, o, tiene) {
   const c = cambiadas(a.cfg, o.cfg).filter(k => !CFG_LIBRE.has(k));
   // El programa de puntos (fidel) también lo maneja quien edita clientes (así lo permite la pantalla de Clientes).
   if (c.includes('fidel') && !alguno(tiene, ['configuracion', 'editar'], ['clientes', 'editar'])) return 'Tu usuario no puede cambiar el programa de puntos';
+  if (c.includes('precioMargen') && !tiene('precios', 'aprobar')) return 'Solo quien aprueba precios puede cambiar el margen de bajas sin aprobación';
   if (c.some(k => k !== 'fidel') && !tiene('configuracion', 'editar')) return 'Tu usuario no puede cambiar la configuración';
   // Datos del negocio (nombre, ticket): configuración. El ancho de impresión (`w`) se elige al imprimir.
   if (cambiadas(a.shop, o.shop).some(k => k !== 'w') && !tiene('configuracion', 'editar')) return 'Tu usuario no puede cambiar los datos del negocio';
@@ -152,13 +179,28 @@ function bajasMercaderia(a, o, tiene) {
   return null;
 }
 
+// Bajas de precio pendientes de aprobación (db.preciosPend) y el registro de cambios de precio (db.preciosLog).
+// Cualquiera con precios.editar puede PEDIR (alta o corregir un pedido que sigue pendiente); aprobar o rechazar, borrar pedidos y tocar el registro son de precios.aprobar.
+function preciosSeg(a, o, tiene) {
+  const aprueba = tiene('precios', 'aprobar'), p = diferencias(a.preciosPend, o.preciosPend), viejos = new Map(lista(a.preciosPend).map(x => [x && x.id, x]));
+  if ((p.altas.length || p.cambios.length) && !tiene('precios', 'editar')) return 'Tu usuario no puede pedir cambios de precio';
+  if (!aprueba) {
+    if (p.altas.some(x => x && x.estado !== 'pendiente')) return 'Solo quien aprueba precios puede aprobar o rechazar';
+    if (p.cambios.some(x => x && ((viejos.get(x.id) || {}).estado !== 'pendiente' || x.estado !== 'pendiente'))) return 'Solo quien aprueba precios puede aprobar o rechazar';
+    if (p.bajas.length) return 'Solo quien aprueba precios puede borrar pedidos de precio';
+    const l = diferencias(a.preciosLog, o.preciosLog);
+    if (l.altas.length && !tiene('precios', 'editar')) return 'Tu usuario no puede registrar cambios de precio';
+    if (l.cambios.length || l.bajas.length) return 'El registro de cambios de precio no se modifica';
+  }
+  return null;
+}
 // Horarios (turnos y francos): la grilla, los empleados y el historial solo los cambia quien tiene horarios.editar.
 function horarios(a, o, tiene) {
   return igual(a.horarios || {}, o.horarios || {}) || tiene('horarios', 'editar') ? null : 'Tu usuario no puede modificar los horarios';
 }
 module.exports = function autorizar(anterior, nuevo, tiene) {
   if (!anterior || !nuevo) return null;   // sin datos previos (primer guardado) no hay nada que comparar
-  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, horarios]) {
+  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, preciosSeg, horarios]) {
     const e = f(anterior, nuevo, tiene); if (e) return e;
   }
   return null;

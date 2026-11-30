@@ -28,7 +28,7 @@ const FINOS = {
   margenes: { nombre: 'Márgenes', acciones: ['ver', 'editar'] },
   rentabilidad: { nombre: 'Reportes de rentabilidad (ganancia)', acciones: ['ver'] },
   proveedores: { nombre: 'Proveedores', acciones: ['ver', 'editar'] },
-  precios: { nombre: 'Precio de venta', acciones: ['editar'] },
+  precios: { nombre: 'Precio de venta (editar: subas al instante; aprobar: aprobar las bajas)', acciones: ['editar', 'aprobar'] },
   descuentos: { nombre: 'Aplicar descuentos', acciones: ['crear'] },
   devoluciones: { nombre: 'Devoluciones en efectivo', acciones: ['crear'] },
   anulacion: { nombre: 'Anular (crear) y corregir (editar) ventas', acciones: ['crear', 'editar'] },

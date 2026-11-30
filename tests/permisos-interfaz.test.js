@@ -1,8 +1,8 @@
 // V1 (verificación 16/11/2026): recorrer las pantallas no debe crear configuración "por defecto" en memoria,
 // porque un empleado (sin configuracion.editar) después no podría guardar nada y perdería la venta.
 const assert = require('assert'), { web, wait } = require('./helpers.js');
-const autorizar = require('../permisos-datos.js'), { PERMISOS } = require('../usuarios.js');
-const empleado = (m, a) => ((PERMISOS.empleado || {})[m] || []).includes(a);
+const autorizar = require('../permisos-datos.js'), U = require('../usuarios.js');
+const empleado = (m, a) => U.tiene({ activo: true, rol: 'empleado', extra: [], deny: [] }, m, a);
 (async () => {
   const a = web(), ev = a.w.eval.bind(a.w);
   ev('delete db.cfg.fidel;delete db.cfg.tasas;draw()');

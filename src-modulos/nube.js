@@ -42,11 +42,13 @@ if(NB.ok()){const n=$('#cfg_nb');n.insertAdjacentHTML('beforeend',`<div class="c
 // Los aplica el proceso principal (ver precios-remoto.js) y acá solo se refleja lo hecho, sin pisar lo que el usuario está tocando:
 // se actualiza el precio en memoria, el historial y la versión, y se avisa con un cartelito. No se redibuja si hay una ventana abierta.
 const PCEL={};
-PCEL.refrescar=info=>{if(!info||!Array.isArray(info.cambios)||!info.cambios.length)return;
-  info.cambios.forEach(c=>{const p=db.prods.find(x=>x.id===c.pid);if(p)p.price=c.precio});
+PCEL.refrescar=info=>{if(!info||!Array.isArray(info.cambios))return;
+  info.cambios.forEach(c=>{const p=db.prods.find(x=>x.id===c.pid);if(p){p.price=c.precio;if('tramos' in c){if(c.tramos)p.tramos=c.tramos;else delete p.tramos}}});
   if(Array.isArray(info.ajustes)){db.ajustes=info.ajustes;db.ajid=info.ajid}if(Array.isArray(info.preciosCel))db.preciosCel=info.preciosCel;
+  if(Array.isArray(info.preciosPend)){db.preciosPend=info.preciosPend}if(Array.isArray(info.preciosLog)){db.preciosLog=info.preciosLog}if(info.ppid)db.ppid=info.ppid;   // aprobaciones y rechazos hechos desde el celular
   if(typeof info.rev==='number'){rev=info.rev;db.rev=info.rev}
-  const c0=info.cambios[0];toast('El dueño cambió el precio de '+c0.nombre+' desde el celular'+(info.cambios.length>1?' (y '+(info.cambios.length-1)+' más)':''));
+  if(info.cambios.length){const c0=info.cambios[0];toast('El dueño cambió el precio de '+c0.nombre+' desde el celular'+(info.cambios.length>1?' (y '+(info.cambios.length-1)+' más)':''))}
+  else if(Array.isArray(info.preciosPend))toast('El dueño resolvió un pedido de precio desde el celular');
   if(!document.querySelector('.ov'))draw()};
 if(ED&&sp.precios)sp.precios.alCambiar(PCEL.refrescar);
 // Cobros de deudas registrados desde el celular: la PC ya los guardó (proceso principal); acá se trae lo nuevo a la ventana para no pisarlo al guardar.

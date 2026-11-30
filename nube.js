@@ -10,7 +10,7 @@ const DIR_VIEJA = 'https://stock-project-versiones.vercel.app';   // dirección 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 const dia = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos'];
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos', 'preciosPend', 'cambiosPrecio'];
 const horariosFoto = require('./horarios-remoto').proyeccion;
 // Clave de cada producto (igual que en el servidor): código|nombre, con #n si se repite.
 const claveStock = (p, vistos) => { const k = String(p.cod || '') + '|' + String(p.n || ''), v = vistos.get(k) || 0; vistos.set(k, v + 1); return v ? k + '#' + v : k; };
@@ -62,7 +62,11 @@ function proyeccion(db, ahora = Date.now()) {
   const vencimientos = []; prods.forEach(p => (p.lots || []).forEach(l => { if (l.exp && l.qty > 0 && l.exp <= en30) vencimientos.push({ n: p.name, lote: l.n, cant: cant(p, l.qty), vence: l.exp, estado: l.exp < hoy ? 'vencido' : 'porvencer' }); }));
   // Últimos movimientos de baldes de la heladería (db.baldes, opcional): quién, cuándo, qué gusto y si entró un balde o se ajustó lo que queda.
   const baldes = (heladeria && Array.isArray(db.baldes) ? db.baldes : []).slice(-20).map(b => ({ fecha: b.date || '', usuario: b.user || null, n: b.gusto || '', t: b.t === 'ingreso' ? 'ingreso' : 'ajuste', baldes: r2(b.baldes) }));
-  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes, horarios: horariosFoto(db.horarios, dia(ahora)) || {},
+  // Precios: las bajas que esperan aprobación (el dueño las aprueba o rechaza desde el celular) y los últimos cambios de precio (quién, cuándo, antes y después).
+  const tr = t => (Array.isArray(t) ? t : []).map(x => x.desde + '=' + x.precio).join('; ') || 'sin precios por cantidad';
+  const preciosPend = (db.preciosPend || []).filter(x => x && x.estado === 'pendiente').slice(-40).map(x => ({ id: x.id, pid: x.pid, n: String(x.nombre || '').slice(0, 80), campo: x.campo, antes: x.campo === 'tramos' ? tr(x.antes) : r2(x.antes), nuevo: x.campo === 'tramos' ? tr(x.nuevo) : r2(x.nuevo), quien: String(x.quien || '').slice(0, 40), fecha: x.date, origen: String(x.origen || '').slice(0, 60) }));
+  const cambiosPrecio = (db.preciosLog || []).slice(-60).map(x => ({ id: x.id, fecha: x.date, usuario: String(x.user || '').slice(0, 40), n: String(x.nombre || '').slice(0, 80), campo: x.campo, antes: x.campo === 'tramos' ? String(x.antes) : r2(x.antes), despues: x.campo === 'tramos' ? String(x.despues) : r2(x.despues), origen: String(x.origen || '').slice(0, 60), estado: x.estado }));
+  return { v: 1, generado: new Date(ahora).toISOString(), negocio: { nombre: (db.shop && db.shop.n) || 'Mi negocio', moneda: cfg.moneda || enc.mon || 'ARS', loc: cfg.loc || enc.loc || 'es-AR' }, ventas, stock, cajas, clientes, bajas, vencimientos, baldes, horarios: horariosFoto(db.horarios, dia(ahora)) || {}, preciosPend, cambiosPrecio,
     // Promos y packs: no tienen stock propio (dependen de sus componentes), así que van aparte del stock: solo nombre y precio.
     promos: prods.filter(p => p.tipo === 'promo').map(p => ({ id: p.id, n: String(p.name || '').slice(0, 80), precio: r2(p.price) })) };
 }
