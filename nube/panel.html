@@ -557,9 +557,9 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
             h('button', { type: 'button', class: 'enlace', onclick: function () { resolverPrecio(x, 'rechazar', pintar); } }, 'Rechazar')));
       })));
       var hcp = lista(foto().cambiosPrecio);
-      if (hcp.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Historial de precios'), hcp.slice(-8).reverse().map(function (x) {
+      if (hcp.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Cambios de precio (' + Math.min(hcp.length, 100) + ' más recientes)'), hcp.slice(-100).reverse().map(function (x) {
         var e3 = x.estado === 'pendiente' ? eti('avi', 'Pendiente') : x.estado === 'rechazado' ? eti('mal', 'Rechazado') : eti('ok', x.estado === 'aprobado' ? 'Aprobado' : 'Aplicado');
-        return fila(txt(x.n), (x.campo === 'tramos' ? 'Por cantidad: ' + txt(x.antes) + ' → ' + txt(x.despues) : plata(x.antes) + ' → ' + plata(x.despues)) + ' · ' + txt(x.usuario) + (x.fecha ? ' · ' + fecha(Date.parse(x.fecha), fmt.fh) : '') + ' · ' + txt(x.origen), e3);
+        return fila(txt(x.n), txt(x.usuario) + (x.campo === 'tramos' ? ' cambió los precios por cantidad: ' + txt(x.antes) + ' → ' + txt(x.despues) : ' cambió el precio a ' + plata(x.despues) + ' (antes ' + plata(x.antes) + ')') + (x.fecha ? ' · ' + fecha(Date.parse(x.fecha), fmt.fh) : '') + ' · ' + txt(x.origen), e3);
       })));
       // Promos y packs: no son stock (no tienen existencias propias); se listan aparte, sin stock.
       var promos = lista(foto().promos);
