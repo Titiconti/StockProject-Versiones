@@ -11,7 +11,7 @@ const permite = (m, a) => !usr.habilitado() || usr.tiene(quien(), m, a);
 const esAdminSesion = () => !usr.habilitado() || !!(quien() && quien().rol === 'admin');   // el cifrado lo maneja solo un administrador
 const conSesion = () => !usr.habilitado() || !!quien();          // datos del equipo (rutas, empresas, panel): no se muestran antes de ingresar
 const autorizar = require('./permisos-datos');
-const costos = require('./permisos-costos'), horariosAjenos = require('./permisos-horarios');
+const costos = require('./permisos-costos'), horariosAjenos = require('./permisos-horarios'), cajasAjenas = require('./permisos-cajas');
 const sinCostos = { ok: false, err: 'Tu usuario no puede ver costos: la copia incluye costos de compra' };
 // Enlaces que el programa abre afuera (WhatsApp, correo, el panel y las novedades del proyecto). Nada más.
 const ENLACES = [/^mailto:/i, /^https:\/\/wa\.me\//i, /^https:\/\/api\.whatsapp\.com\//i, /^https:\/\/stockprojectapp\.vercel\.app(\/|$)/i, /^https:\/\/github\.com\/Titiconti\/(?!.*(\.\.|%2e))/i];
@@ -77,7 +77,7 @@ app.whenReady().then(() => {
   const marcar = () => { if (!usr.habilitado() || usr.faltanUsuarios()) return; if (!cfgS().usuariosActivos) principal.setConfig({ usuariosActivos: true }); if (!faltaClave) principal.marcarUsuarios(); marca = true; };
   if (usr.habilitado() && !usr.faltanUsuarios()) marcar();
   // Quien no ve costos, márgenes ni rentabilidad recibe los datos con los costos de compra en 0 (permisos-costos.js).
-  const paraUsuario = (q, s) => { const sinH = !usr.tiene(q, 'horarios', 'editar'); if (!s || !usr.habilitado() || (usr.veCostos(q) && !sinH)) return s; try { let o = JSON.parse(s); if (!usr.veCostos(q)) o = costos.ocultar(o); if (sinH) o = horariosAjenos.ocultar(o, q); return JSON.stringify(o); } catch (x) { return ''; } };   // un empleado sin horarios.editar solo recibe su fila de Horarios (permisos-horarios.js)
+  const paraUsuario = (q, s) => { const sinH = !usr.tiene(q, 'horarios', 'editar'), sinC = !usr.tiene(q, 'caja', 'ver'); if (!s || !usr.habilitado() || (usr.veCostos(q) && !sinH && !sinC)) return s; try { let o = JSON.parse(s); if (!usr.veCostos(q)) o = costos.ocultar(o); if (sinH) o = horariosAjenos.ocultar(o, q); if (sinC) o = cajasAjenas.ocultar(o, q); return JSON.stringify(o); } catch (x) { return ''; } };   // un empleado sin horarios.editar solo recibe su fila de Horarios (permisos-horarios.js)
   ipcMain.on('load', e => { try { e.returnValue = usr.habilitado() && !quien() ? '' : paraUsuario(quien(), store.load()) } catch (x) { e.returnValue = '' } });
   ipcMain.on('auth:estado', e => { e.returnValue = usr.llamar(tok, 'estado'); });
   ipcMain.handle('auth:call', (e, nombre, args) => {
@@ -93,7 +93,8 @@ app.whenReady().then(() => {
   if (!faltaClave) try { store.load(); } catch (x) {}   // inicializa la versión de los datos
   const avisarNube = r => { if (r && r.ok) { try { nube.avisar(); } catch (e) {} } return r; };   // despierta la sincronización rápida al guardar
   ipcMain.handle('save', (e, s, base) => { try { if (usr.habilitado()) { const q = quien(); if (!q) return { ok: false, auth: true, err: 'La sesión venció: volvé a ingresar' }; if (!usr.puedeEscribir(q)) return { ok: false, err: 'Tu usuario es de solo consulta' }; if (!usr.veCostos(q)) { try { s = JSON.stringify(costos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio costos en 0: vuelven los reales
-      if (!usr.tiene(q, 'horarios', 'editar')) { try { s = JSON.stringify(horariosAjenos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio su fila de horarios: vuelven los reales
+      if (!usr.tiene(q, 'caja', 'ver')) { try { s = JSON.stringify(cajasAjenas.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s), q)); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio sus cajas: vuelven las reales
+    if (!usr.tiene(q, 'horarios', 'editar')) { try { s = JSON.stringify(horariosAjenos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio su fila de horarios: vuelven los reales
       if (!usr.puedePrecios(q) && usr.cambiaPrecios(store.load(), s)) return { ok: false, err: 'Solo el gerente o el administrador pueden cambiar precios' }; return avisarNube(store.put(s, base, (prev, o) => autorizar(prev, o, (m, a) => usr.tiene(q, m, a)))); } return avisarNube(store.put(s, base)) } catch (x) { return { ok: false, err: String((x && x.message) || x) } } });
   ipcMain.on('version', e => { e.returnValue = store.rev(); });
   ipcMain.handle('tema:set', (e, t) => {
