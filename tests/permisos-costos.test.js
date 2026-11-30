@@ -174,7 +174,7 @@ const enDisco = () => JSON.parse(fs.readFileSync(path.join(ud, 'stockproject-dat
   assert(g2.d.documentElement.classList.contains('sin-costo') && g2.d.documentElement.classList.contains('sin-margen'), 'el gerente sin costo no ve columnas de costo ni margen');
   assert(/precio|Precio/.test(g2.$('#inv').closest('section').textContent), 'pero sí ve precios');
   const adm = pantalla(estado('admin')); adm.tab('u');
-  assert(await until(() => adm.$('#n_m').querySelectorAll('input[data-m=costos]').length === 2 && adm.$('#n_m').querySelectorAll('input[data-m=precios]').length === 1), 'los permisos finos se asignan por usuario en Usuarios');
+  assert(await until(() => adm.$('#n_m').querySelectorAll('input[data-m=costos]').length === 2 && adm.$('#n_m').querySelectorAll('input[data-m=precios]').length === 2), 'los permisos finos se asignan por usuario en Usuarios');
   assert(adm.$('#n_m').querySelectorAll('input').length > U.MODULOS.length * 4);
   assert.strictEqual(sin.errs.length + todo.errs.length + g2.errs.length + adm.errs.length, 0, [...sin.errs, ...todo.errs, ...g2.errs, ...adm.errs].join('\n'));
   console.log('permisos-costos: ok'); process.exit(0);
