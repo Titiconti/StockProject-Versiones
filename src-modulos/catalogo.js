@@ -69,7 +69,7 @@ CT.precios=despues=>{if(!UT.chk('productos','editar')||$('#ctpr'))return;
     for(const [id,v] of Object.entries(val)){if(!String(v).trim())continue;const p=db.prods.find(x=>x.id==id),n=UT.num(v);if(!p||!sinPrecio(p))continue;
       if(n==null||!isFinite(n)||n<=0||n>=1e9)return toast('Revisá el precio de '+p.name+': tiene que ser un número mayor a 0');cambios.push([p,Math.round(n*100)/100])}
     if(!cambios.length)return toast('Todavía no escribiste ningún precio');
-    cambios.forEach(([p,n])=>{p.price=n});ajuste({tipo:'producto.precio',txt:`Carga rápida de precios: ${cambios.length} productos`});save();draw();ov.remove();
+    cambios.forEach(([p,n])=>{Object.assign(p,PS.filtrar(p,{price:n},'carga rápida'))});ajuste({tipo:'producto.precio',txt:`Carga rápida de precios: ${cambios.length} productos`});save();draw();ov.remove();
     const q=CT.sinPrecio().length;toast(`Listo: ${cambios.length} ${cambios.length===1?'precio guardado':'precios guardados'}${q?` · quedan ${q} sin precio`:''}`);if(despues)despues()};
   dibujar()};
 // Botones en Productos

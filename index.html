@@ -278,7 +278,7 @@ const can=(m,a='ver')=>!AU.habilitado||((AU.permisos||{})[m]||[]).includes(a);
 const VC=can('costos','ver'),VM=can('margenes','ver'),VR=can('rentabilidad','ver'),VP=can('proveedores','ver');
 {const c=document.documentElement.classList;c.toggle('sin-costo',!VC);c.toggle('sin-margen',!VM);c.toggle('sin-rent',!VR);c.toggle('sin-prov',!VP)}
 const call=(n,...a)=>EDA?sp.auth.call(n,...a):SRV?fetch('/api/auth/'+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({args:a})}).then(r=>{if(r.status===401){location.reload();return{}}return r.json()}):Promise.resolve({ok:false});
-const ROLN={admin:'Administrador',gerente:'Gerente',empleado:'Empleado',consulta:'Consulta'},MODN={finanzas:'Finanzas',configuracion:'Configuración',ventas:'Ventas',inventario:'Inventario',productos:'Productos',pedidos:'Pedidos',clientes:'Clientes',escuela:'Baja de Stock',reporte:'Reportes',respaldo:'Respaldos',acceso_remoto:'Acceso remoto',usuarios:'Usuarios',horarios:'Horarios'},ACN={ver:'Ver',crear:'Crear',editar:'Editar',eliminar:'Eliminar'};
+const ROLN={admin:'Administrador',gerente:'Gerente',empleado:'Empleado',consulta:'Consulta'},MODN={finanzas:'Finanzas',configuracion:'Configuración',ventas:'Ventas',inventario:'Inventario',productos:'Productos',pedidos:'Pedidos',clientes:'Clientes',escuela:'Baja de Stock',reporte:'Reportes',respaldo:'Respaldos',acceso_remoto:'Acceso remoto',usuarios:'Usuarios',horarios:'Horarios'},ACN={ver:'Ver',crear:'Crear',editar:'Editar',eliminar:'Eliminar',aprobar:'Aprobar'};
 let db,rev=0,gen=0,pending=0,chain=Promise.resolve();
 function readDb(){let f='';try{f=ED?sp.load():SRV?(SP_BOOT.data?JSON.stringify(SP_BOOT.data):''):(localStorage.getItem(K)||localStorage.getItem('stockproject_v1')||'')}catch(e){}try{return JSON.parse(f)}catch(e){return null}}
 function fixDb(){db.lid=db.lid||100;db.shop=db.shop||DEF.shop||{n:'StockProject',a:'',t:''};db.orders=db.orders||[];db.oid=db.oid||1;
@@ -350,7 +350,9 @@ function cdisc(){const c=cl$(clId);return c&&can('descuentos','crear')?(c.disc||
    Se calcula en centavos enteros para no depender de errores de punto flotante. */
 const esPeso=p=>!!p&&p.unidad==='kg',esSerie=p=>!!p&&p.control==='serie',esPadre=p=>!!p&&p.control==='variantes';
 function precioBase(p,q){let b=p.price;if(!esPeso(p))(p.tramos||[]).forEach(t=>{if(q>=t.desde)b=t.precio});return b}
-function precioUnit(p,q=1){return Math.round(Math.round(precioBase(p,q)*100)*(100-cdisc())/100)/100}
+function precioLista(p,q=1){return Math.round(Math.round(precioBase(p,q)*100)*(100-cdisc())/100)/100}
+// Precio cambiado a mano en el carrito (= descuento, con motivo): solo mientras el producto está en el carrito (ver preciosseg.js).
+function precioUnit(p,q=1){const o=typeof PS!=='undefined'&&cart[p.id]!==undefined?PS.ov[p.id]:null;return o?o.p:precioLista(p,q)}
 function lineaTotal(p,q){const o=cartImp[p.id];if(o&&o.g===q&&esPeso(p))return o.imp;   // cobrado por importe: el total es exactamente lo que se escribió
 const c=Math.round(precioUnit(p,q)*100);return esPeso(p)?Math.round(c*q/1000)/100:Math.round(c*q)/100}
 // Cantidades para mostrar: por peso en kg (se guardan en gramos).
@@ -364,8 +366,8 @@ $('#cl').oninput=()=>{if(clId){clId=null;drawCart();drawProds()}clSugg()};$('#cl
 $('#cl').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const f=$('#clg').firstChild;if(f&&!$('#clg').classList.contains('hide'))setClient(+f.dataset.s)}};
 $('#clg').onmousedown=e=>{const r=e.target.closest('[data-s]');if(r){e.preventDefault();setClient(+r.dataset.s)}};
 $('#clchip').onclick=e=>{if(e.target.closest('button'))setClient(null)};
-function drawCart(){const ids=Object.keys(cart),c=cl$(clId),dsc=cdisc();
-$('#cart').innerHTML=ids.length?ids.map(id=>{const p=db.prods.find(x=>x.id==id),n=cart[id],u=precioUnit(p,n),tr=precioBase(p,n)!==p.price;return `<div class="row"><div><b>${esc(p.name)}</b><br><span class="mu">${dsc||tr?`<s>${fmt(p.price)}</s> `:''}${fmt(u)} ${esPeso(p)?'por kg':'c/u'}${tr?' · precio por cantidad':''}${esSerie(p)&&cartSer[id]?' · N.º '+esc(cartSer[id].map(i=>(p.lots.find(l=>l.id===i)||{}).n).join(', ')):''}${cartImp[id]&&cartImp[id].g===n?' · por importe':''}</span></div><div class="q">${esPeso(p)||esSerie(p)?`<button data-a="-" data-id="${id}" title="Quitar">×</button> ${fq(p,n)} <button data-a="e" data-id="${id}" title="Cambiar">✎</button>`:`<button data-a="-" data-id="${id}">−</button> ${n} <button data-a="+" data-id="${id}">+</button>`}</div><b>${fmt(lineaTotal(p,n))}</b></div>`}).join(''):'<p class="mu">Tocá un producto o escaneá un código de barras para agregarlo.</p>';
+function drawCart(){const ids=Object.keys(cart),c=cl$(clId),dsc=cdisc();if(typeof PS!=='undefined')PS.limpiarOv();
+$('#cart').innerHTML=ids.length?ids.map(id=>{const p=db.prods.find(x=>x.id==id),n=cart[id],u=precioUnit(p,n),tr=precioBase(p,n)!==p.price,ovr=typeof PS!=='undefined'&&PS.ov[p.id];return `<div class="row"><div><b>${esc(p.name)}</b><br><span class="mu">${dsc||tr||ovr?`<s>${fmt(ovr?precioLista(p,n):p.price)}</s> `:''}${fmt(u)} ${esPeso(p)?'por kg':'c/u'}${tr?' · precio por cantidad':''}${ovr?' · precio cambiado: '+esc(ovr.motivo):''}${typeof PS!=='undefined'&&can('descuentos','crear')&&!(cartImp[id]&&cartImp[id].g===n)?` <button class="btn sec" data-a="pv" data-id="${id}" title="Cambiar el precio de esta venta (es un descuento)" style="padding:1px 7px;font-size:12px">${ovr?'Quitar cambio':'Precio'}</button>`:''}${esSerie(p)&&cartSer[id]?' · N.º '+esc(cartSer[id].map(i=>(p.lots.find(l=>l.id===i)||{}).n).join(', ')):''}${cartImp[id]&&cartImp[id].g===n?' · por importe':''}</span></div><div class="q">${esPeso(p)||esSerie(p)?`<button data-a="-" data-id="${id}" title="Quitar">×</button> ${fq(p,n)} <button data-a="e" data-id="${id}" title="Cambiar">✎</button>`:`<button data-a="-" data-id="${id}">−</button> ${n} <button data-a="+" data-id="${id}">+</button>`}</div><b>${fmt(lineaTotal(p,n))}</b></div>`}).join(''):'<p class="mu">Tocá un producto o escaneá un código de barras para agregarlo.</p>';
 $('#clchip').innerHTML=c?`<span class="chip">${esc(c.name)} · ${dsc}% de descuento${debtOf(c.id)>0.005?' · Debe '+fmt(debtOf(c.id)):''} <button title="Venta particular">×</button></span>`:'';
 $('#occ').hidden=!c;$('#occ').disabled=!c;if(!c&&$('#pay').value==='Cuenta corriente')$('#pay').value='Efectivo';
 const t=cartTotal();$('#total').textContent=fmt(t);$('#cobrar').disabled=!ids.length;
@@ -373,7 +375,7 @@ const ef=$('#pay').value==='Efectivo';$('#recw').classList.toggle('hide',!ef);$(
 $('#vuelto').innerHTML=ef&&r>0&&t>0?(r>=t?`Vuelto: <span style="color:var(--ok)">${fmt(r-t)}</span>`:`<span style="color:var(--bad)">Faltan ${fmt(t-r)}</span>`):''}
 $('#rec').oninput=$('#pay').onchange=drawCart;
 $('#cart').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id;
-const p=db.prods.find(x=>x.id==id);if(b.dataset.a==='e')return PX.elegir(p,true);if(b.dataset.a==='+')add(id);else{if(esPeso(p)||esSerie(p)||--cart[id]<=0){delete cart[id];delete cartSer[id];delete cartImp[id]}drawCart()}};
+const p=db.prods.find(x=>x.id==id);if(b.dataset.a==='e')return PX.elegir(p,true);if(b.dataset.a==='pv')return PS.pedirPrecioVenta(p);if(b.dataset.a==='+')add(id);else{if(esPeso(p)||esSerie(p)||--cart[id]<=0){delete cart[id];delete cartSer[id];delete cartImp[id]}drawCart()}};
 $('#vaciar').onclick=()=>{cart={};cartSer={};cartImp={};$('#rec').value='';drawCart()};
 $('#cobrar').onclick=()=>{const pay=$('#pay').value;if(typeof CJ!=='undefined'&&!CJ.puedeVender()){CJ.formAbrir('Para cobrar tiene que haber una caja abierta.');return toast('Abrí la caja antes de cobrar')}if(pay==='Cuenta corriente'&&!cl$(clId))return toast('Elegí un cliente para vender en cuenta corriente');
 if(pay==='Efectivo'&&cartTotal()>0){const r=parseFloat($('#rec').value),t=cartTotal(),m=r>0&&r<t-0.005?'El recibido es menor que el total: faltan '+fmt(t-r)+'.':'';if(m){const e=$('#recerr');e.textContent=m;e.classList.remove('hide');$('#rec').focus();return}}   // efectivo: el recibido es opcional (vacío = se cobra igual, sin vuelto); si se escribe, tiene que alcanzar
@@ -383,9 +385,9 @@ for(const id of Object.keys(cart)){const p=db.prods.find(x=>x.id==id);if(!p||!(c
 
 if(typeof MP!=='undefined'&&MP.paso(pay,cartTotal(),()=>$('#cobrar').click()))return;
 const c=cl$(clId),dsc=cdisc(),total=cartTotal(),items=Object.keys(cart).map(id=>{const p=db.prods.find(x=>x.id==id),q=cart[id],lots=esSerie(p)?PX.sellSerie(p,cartSer[id]):sell(p,q),it={id:p.id,name:p.name,qty:esPeso(p)?q/1000:q,price:precioUnit(p,q),lp:p.price,cost:esPeso(p)?Math.round((p.cost||0)*100)/100:(p.cost||0),lots,tot:lineaTotal(p,q)};
-if(esPeso(p)){it.g=q;it.u='kg';if(cartImp[p.id]&&cartImp[p.id].g===q)it.porImporte=true}if(esSerie(p)){it.series=lots.map(l=>l.n);if(p.garantia){const d=new Date();d.setMonth(d.getMonth()+p.garantia);it.garantiaHasta=ld(d)}}if(p.cat)it.cat=p.cat;return it});
+if(esPeso(p)){it.g=q;it.u='kg';if(cartImp[p.id]&&cartImp[p.id].g===q)it.porImporte=true}if(esSerie(p)){it.series=lots.map(l=>l.n);if(p.garantia){const d=new Date();d.setMonth(d.getMonth()+p.garantia);it.garantiaHasta=ld(d)}}if(p.cat)it.cat=p.cat;if(typeof PS!=='undefined'&&PS.ov[p.id]){it.ov=true;it.motivo=PS.ov[p.id].motivo;it.pl=precioLista(p,q)}return it});
 const sale={id:db.sid++,date:new Date().toISOString(),items,total,pay};if(c){sale.cid=c.id;sale.cname=c.name;sale.disc=dsc}if(typeof CJ!=='undefined')CJ.tag(sale);sale.user=quien();if(typeof MP!=='undefined')MP.marcar(sale);if(pay==='Efectivo'){const rc=parseFloat($('#rec').value);if(rc>0)sale.rec=rc}
-db.sales.push(sale);save();cart={};cartSer={};cartImp={};$('#rec').value='';clId=null;$('#cl').value='';
+db.sales.push(sale);save();cart={};cartSer={};cartImp={};if(typeof PS!=='undefined')PS.ov={};$('#rec').value='';clId=null;$('#cl').value='';
 if(typeof FA!=='undefined')FA.alCobrar(sale);   // facturación electrónica automática (según la configuración de ARCA)
 toast('Venta registrada: '+fmt(total)+(c?' · '+c.name+(pay==='Cuenta corriente'?' (a cuenta)':''):''));draw();if($('#prt').checked)printTicket(sale)};
 let lastH='';
@@ -425,9 +427,10 @@ const d={name,code:fc.value.trim(),price:p0&&!can('precios','editar')?p0.price:p
 const dup=d.code&&db.prods.find(p=>p.id!==editId&&String(p.code||'').trim().toLowerCase()===d.code.toLowerCase());if(dup)return toast('El código '+d.code+' ya lo tiene '+dup.name);
 const q=PX.cantidad(d,fs.value),lt=fl.value.trim(),ex=fv.value;if(q<0)return toast('Cantidad inválida');if(q>0&&d.reqVto&&!ex)return toast('Este producto exige la fecha de vencimiento del lote');
 const ser=esSerie(d)&&q>0?PX.series(lt,q,editId):null;if(ser&&ser.err)return toast(ser.err);
-if(editId){const p=db.prods.find(x=>x.id==editId);if(Math.abs((p.price||0)-d.price)>0.004||Math.abs((p.cost||0)-d.cost)>0.004)ajuste({tipo:'producto.precio',pid:p.id,txt:p.name+': precio '+fmt(p.price)+' → '+fmt(d.price)+(Math.abs((p.cost||0)-d.cost)>0.004?' · costo '+fmt(p.cost||0)+' → '+fmt(d.cost):'')});Object.assign(p,d);PX.limpiar(p);if(q>0)ajuste({tipo:'stock.ingreso',pid:p.id,txt:p.name+': +'+fq(p,q)});if(ser)ser.forEach(n=>p.lots.push({id:db.lid++,n,qty:1,exp:ex}));else if(q>0)addLot(p,lt||'L-'+(p.lots.length+1),q,ex)}
+if(editId){const p=db.prods.find(x=>x.id==editId);const dp=typeof PS!=='undefined'?PS.filtrar(p,d,'programa'):d;   // las bajas de precio de quien no aprueba quedan pendientes y el precio no cambia
+if(Math.abs((p.cost||0)-d.cost)>0.004)ajuste({tipo:'producto.precio',pid:p.id,txt:p.name+': costo '+fmt(p.cost||0)+' → '+fmt(d.cost)});Object.assign(p,dp);PX.limpiar(p);if(q>0)ajuste({tipo:'stock.ingreso',pid:p.id,txt:p.name+': +'+fq(p,q)});if(ser)ser.forEach(n=>p.lots.push({id:db.lid++,n,qty:1,exp:ex}));else if(q>0)addLot(p,lt||'L-'+(p.lots.length+1),q,ex)}
 else{if(db.prods.some(p=>norm(p.name)===norm(name)))return toast('Ese producto ya existe: elegílo de la lista para sumarle stock');const p={id:db.nid++,...d,lots:[]};PX.limpiar(p);db.prods.push(p);if(ser)ser.forEach(n=>p.lots.push({id:db.lid++,n,qty:1,exp:ex}));else if(q>0)addLot(p,lt||'Inicial',q,ex)}
-const was=editId,msg=was&&q>0?'Stock agregado a '+name:'Producto guardado',ret=back;save();clr();draw();toast(msg);$('#flast').textContent='Último guardado: '+name+(d.code?' · '+d.code:'');if(was&&ret)$('nav button[data-t="i"]').click();else $('#fc').focus()};
+const was=editId,pa=typeof PS!=='undefined'?PS.tomarAviso():'',msg=pa||(was&&q>0?'Stock agregado a '+name:'Producto guardado'),ret=back;save();clr();draw();toast(msg);$('#flast').textContent='Último guardado: '+name+(d.code?' · '+d.code:'');if(was&&ret)$('nav button[data-t="i"]').click();else $('#fc').focus()};
 function drawLots(){const p=db.prods.find(x=>x.id==lotP);$('#lots').classList.toggle('hide',!p);if(!p)return;$('#lt').textContent='Lotes de '+p.name;
 $('#lb').innerHTML=p.lots.slice().sort((a,b)=>(a.exp||'9')>(b.exp||'9')?1:-1).map(l=>{const s=st(l);return `<tr><td>${esc(l.n)}</td><td>${fq(p,l.qty)}</td><td>${fD(l.exp)}</td><td><span class="tag ${s[0]}">${s[1]}</span></td><td><button class="btn del" data-x="${l.id}">${arm==='l'+l.id?'¿Seguro? Eliminar':'Eliminar'}</button></td></tr>`}).join('')||'<tr><td colspan="5" class="mu">Este producto no tiene lotes.</td></tr>'}
 $('#lg').onclick=()=>{const p=db.prods.find(x=>x.id==lotP),q=p?PX.cantidad(p,lq.value):0;if(!p||!(q>0))return toast('Ingresá una cantidad válida');if(p.reqVto&&!lv.value)return toast('Este producto exige la fecha de vencimiento del lote');
@@ -708,8 +711,8 @@ let uEd=null,uLista=[];
 const permDe=(rol)=>AU.permisosRol&&AU.permisosRol[rol]||{};
 function drawMat(u,rol){const base=permDe(rol),ef=u?(u.extra||[]):[],dn=u?(u.deny||[]):[],cur=u&&u.rol===rol;
   // Los permisos finos (costos, márgenes, precio de venta, anular...) son filas de la misma grilla; solo tienen las acciones que les corresponden.
-  const fila=(m,nom,acs)=>`<tr><td>${nom}</td>${AU.acciones.map(a=>{if(!acs.includes(a))return'<td></td>';const en=(base[m]||[]).includes(a),k=m+'.'+a,on=cur?((en&&!dn.includes(k))||ef.includes(k)):en;return`<td><input type="checkbox" data-m="${m}" data-a="${a}" ${on?'checked':''} style="width:auto"></td>`}).join('')}</tr>`;
-  $('#n_m').innerHTML='<thead><tr><th></th>'+AU.acciones.map(a=>`<th>${ACN[a]}</th>`).join('')+'</tr></thead><tbody>'+AU.modulos.map(m=>fila(m,MODN[m],AU.acciones)).join('')+(AU.finos?`<tr><td colspan="${AU.acciones.length+1}" class="mu" style="font-size:12.5px">Permisos específicos (independientes de los módulos de arriba)</td></tr>`+Object.entries(AU.finos).map(([m,f])=>fila(m,esc(f.nombre),f.acciones)).join(''):'')+'</tbody>'}
+  const ACS=[...AU.acciones,...(AU.finos?['aprobar']:[])],fila=(m,nom,acs)=>`<tr><td>${nom}</td>${ACS.map(a=>{if(!acs.includes(a))return'<td></td>';const en=(base[m]||[]).includes(a),k=m+'.'+a,on=cur?((en&&!dn.includes(k))||ef.includes(k)):en;return`<td><input type="checkbox" data-m="${m}" data-a="${a}" ${on?'checked':''} style="width:auto"></td>`}).join('')}</tr>`;
+  $('#n_m').innerHTML='<thead><tr><th></th>'+ACS.map(a=>`<th>${ACN[a]}</th>`).join('')+'</tr></thead><tbody>'+AU.modulos.map(m=>fila(m,MODN[m],AU.acciones)).join('')+(AU.finos?`<tr><td colspan="${ACS.length+1}" class="mu" style="font-size:12.5px">Permisos específicos (independientes de los módulos de arriba)</td></tr>`+Object.entries(AU.finos).map(([m,f])=>fila(m,esc(f.nombre),f.acciones)).join(''):'')+'</tbody>'}
 async function drawUsr(){
   if($('#u').classList.contains('hide'))return;
   $('#uact').classList.toggle('hide',AU.habilitado||!EDA);$('#uon').classList.toggle('hide',!AU.habilitado);if(!AU.habilitado)return;
@@ -1373,7 +1376,7 @@ MG.aplicar=(ent,filas,{modo='actualizar',stock='sumar'}={})=>{const ok=filas.fil
   const prev=ent==='productos'?{prods:db.prods,nid:db.nid,lid:db.lid}:ent==='clientes'?{clients:db.clients,cid:db.cid}:{cargos:db.cargos,cgid:db.cgid},snap=JSON.stringify(prev);
   db.cfg.ultimaImport=snap.length<8e6?{fecha,ent,n:ok.length,prev:snap}:{fecha,ent,n:ok.length,prev:null};
   ok.forEach(f=>{const x=f.v;
-    if(ent==='productos'){let p=f.ref&&db.prods.find(q=>q.id===f.ref);if(p){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(p,{name:x.name,price:can('precios','editar')?x.price:p.price,cost:VC&&can('costos','editar')?x.cost:p.cost,min:x.min});if(x.code)p.code=x.code;r.actualizados++;
+    if(ent==='productos'){let p=f.ref&&db.prods.find(q=>q.id===f.ref);if(p){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(p,{name:x.name,cost:VC&&can('costos','editar')?x.cost:p.cost,min:x.min},PS.filtrar(p,{price:can('precios','editar')?x.price:p.price},'importación'));if(x.code)p.code=x.code;r.actualizados++;
         if(x.stock>0&&stock==='reemplazar'){p.lots=[];addLot(p,'Importado '+fecha.slice(0,10),x.stock,x.exp)}else if(x.stock>0&&stock==='sumar')addLot(p,'Importado '+fecha.slice(0,10),x.stock,x.exp)}
       else{p={id:db.nid++,name:x.name,code:x.code,price:x.price,cost:VC&&can('costos','editar')?x.cost:0,min:x.min,lots:[]};db.prods.push(p);if(x.stock>0)addLot(p,'Inicial',x.stock,x.exp);r.nuevos++}}
     if(ent==='clientes'){let c=f.ref&&cl$(f.ref);const d={name:x.name,phone:x.phone,mail:x.mail,disc:x.disc,note:x.note};if(x.limite)d.limite=x.limite;if(c){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(c,d);r.actualizados++}else{db.clients.push({id:db.cid++,...d});r.nuevos++}}
@@ -1410,8 +1413,8 @@ $('#g_d').onclick=async e=>{const b=e.target.closest('button');if(!b||!MG.st)ret
   if(id==='mg_n1'){s.paso=2;s.fin='';MG.render()}if(id==='mg_a1'){s.paso=1;MG.render()}if(id==='mg_a2'){s.paso=2;MG.render()}if(id==='mg_a3'){s.paso=3;MG.render()}if(id==='mg_a4'){s.paso=4;MG.render()}
   if(id==='mg_n3'){const falt=MG.ENT[s.ent].campos.filter(f=>f.req&&s.map[f.k]==null);if(falt.length)return toast('Falta indicar la columna de: '+falt.map(f=>f.lab).join(', '));db.cfg.mapeos=db.cfg.mapeos||{};db.cfg.mapeos[s.ent+'|'+s.headers.map(MGN).join(',')]=s.map;MG.revalidar();s.paso=4;MG.render()}
   if(id==='mg_n4'){s.paso=5;MG.render()}
-  if(id==='mg_ok'){if(!UT.chk('productos','crear')||!UT.chk('clientes','crear'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}const r=MG.aplicar(s.ent,s.filas,{modo:s.modo,stock:s.stock});save();call('audit','migracion.importar',`${s.ent}: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos (${s.archivo})`);
-    const fin=`Importación lista: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos.`;MG.st=MG.nuevo();MG.st.fin=fin;draw();MG.render();toast(fin)}
+  if(id==='mg_ok'){if(!UT.chk('productos','crear')||!UT.chk('clientes','crear'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}PS.tomarPend();const r=MG.aplicar(s.ent,s.filas,{modo:s.modo,stock:s.stock}),pn=PS.tomarPend();save();call('audit','migracion.importar',`${s.ent}: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos (${s.archivo})`);
+    const fin=`Importación lista: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos.${pn?` ${pn} bajas de precio quedaron pendientes de aprobación.`:''}`;MG.st=MG.nuevo();MG.st.fin=fin;draw();MG.render();toast(fin)}
   if(id==='mg_un'){if(!UT.chk('productos','eliminar')||!armed('mgun'))return;if(MG.deshacer()){save();call('audit','migracion.deshacer');MG.st=MG.nuevo();MG.st.fin='Se deshizo la última importación.';draw();MG.render()}}
   if(b.dataset.ex){if(!UT.chk('respaldo','ver'))return;const t=b.dataset.ex;let txt,nom=`${t}-${UT.hoy()}.csv`;
     if(t==='json'&&!VC)return toast('Tu usuario no puede exportar los datos completos: incluyen costos');
@@ -1802,7 +1805,7 @@ CT.precios=despues=>{if(!UT.chk('productos','editar')||$('#ctpr'))return;
     for(const [id,v] of Object.entries(val)){if(!String(v).trim())continue;const p=db.prods.find(x=>x.id==id),n=UT.num(v);if(!p||!sinPrecio(p))continue;
       if(n==null||!isFinite(n)||n<=0||n>=1e9)return toast('Revisá el precio de '+p.name+': tiene que ser un número mayor a 0');cambios.push([p,Math.round(n*100)/100])}
     if(!cambios.length)return toast('Todavía no escribiste ningún precio');
-    cambios.forEach(([p,n])=>{p.price=n});ajuste({tipo:'producto.precio',txt:`Carga rápida de precios: ${cambios.length} productos`});save();draw();ov.remove();
+    cambios.forEach(([p,n])=>{Object.assign(p,PS.filtrar(p,{price:n},'carga rápida'))});ajuste({tipo:'producto.precio',txt:`Carga rápida de precios: ${cambios.length} productos`});save();draw();ov.remove();
     const q=CT.sinPrecio().length;toast(`Listo: ${cambios.length} ${cambios.length===1?'precio guardado':'precios guardados'}${q?` · quedan ${q} sin precio`:''}`);if(despues)despues()};
   dibujar()};
 // Botones en Productos
@@ -2306,7 +2309,7 @@ HL.drawPant=()=>{if($('#hl').classList.contains('hide'))return;const pp=HL.puede
   $('#hl_gl').onclick=acc('hl_gl');$('#hl_tl').addEventListener('click',acc('hl_tl'));$('#hl_tl').addEventListener('change',e=>{const s=e.target.closest('[data-te]');if(!s)return;if(!HL.puedeStock()){draw();return sin()}fin(HL.vincular(+s.dataset.te,s.value===''?'':+s.value))});$('#hl_inv').onclick=acc('hl_inv');
   // Cambio de precio de un tamaño: se guarda al salir del campo.
   $('#hl_tl').onchange=e=>{const i=e.target,p=db.prods.find(x=>x.id===+i.dataset.tp);if(!p)return;if(!HL.puedePrecios()){draw();return sin()}
-    const v=PX.num(i.value);if(i.value.trim()===''||!(v>=0)){draw();return toast('Precio inválido')}if(Math.abs(v-p.price)>0.004){ajuste({tipo:'producto.precio',pid:p.id,txt:p.name+': precio '+fmt(p.price)+' → '+fmt(v)});p.price=v}save();draw()}}
+    const v=PX.num(i.value);if(i.value.trim()===''||!(v>=0)){draw();return toast('Precio inválido')}if(Math.abs(v-p.price)>0.004){Object.assign(p,PS.filtrar(p,{price:v},'programa'));const n=PS.tomarPend();if(n)toast('La baja de precio queda pendiente de aprobación')}save();draw()}}
 MODS.push(()=>HL.drawPant());
 
 // ---------- Conteo de baldes dentro de Inventario (solo heladería): mismas funciones HL.cargar / HL.ajustar ----------
@@ -2345,7 +2348,7 @@ PRM.guardar=({id,name,price,comps})=>{
   const comp=[...m].map(([cid,q])=>({id:cid,q})),cost=Math.round(comp.reduce((a,c)=>a+(db.prods.find(x=>x.id===c.id).cost||0)*c.q,0)*100)/100;
   let p=id!=null?db.prods.find(x=>x.id===id&&x.tipo==='promo'):null;
   if(id!=null&&!p)return{err:'La promo no existe'};
-  if(p)Object.assign(p,{name,price,cost,comp});else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
+  if(p)Object.assign(p,{name,cost,comp},PS.filtrar(p,{price},'programa'));else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
   save();return{ok:true,p}};
 PRM.eliminar=id=>{const p=db.prods.find(x=>x.id===id&&x.tipo==='promo');if(!p)return{err:'La promo no existe'};db.prods=db.prods.filter(x=>x!==p);delete cart[id];delete cartImp[id];save();return{ok:true}};
 PRM.contenido=p=>(p.comp||[]).map(c=>{const x=db.prods.find(y=>y.id===c.id);return PRM.q(x,c.q)+' × '+(x?esc(PRM.nombre(x)):'<i>(eliminado)</i>')}).join(' + ');
@@ -2600,8 +2603,9 @@ PM.calc=(pct,alc,val)=>{pct=typeof pct==='number'?pct:UT.num(pct);
 // Aplica de verdad. Revalida todo y comprueba permisos acá (no solo en la pantalla).
 PM.aplicar=(pct,alc,val)=>{if(!can('productos','editar')||!can('precios','editar')||!can('productos','eliminar'))return{err:'Tu usuario no tiene permiso para cambiar precios en forma masiva'};
   const r=PM.calc(pct,alc,val);if(r.err)return r;
-  r.items.forEach(it=>{const p=db.prods.find(q=>q.id===it.id);p.price=it.despues;if(Array.isArray(p.tramos))p.tramos.forEach(t=>{t.precio=PM.redondear(t.precio*(1+r.pct/100),t.precio)});
-    ajuste({tipo:'producto.precio',pid:p.id,txt:`${p.name}: precio ${fmt(it.antes)} → ${fmt(it.despues)} (${r.pct>0?'+':''}${r.pct}%)`})});return r};
+  PS.tomarPend();   // las bajas de quien no aprueba precios quedan pendientes (preciosseg.js); las subas se aplican
+  r.items.forEach(it=>{const p=db.prods.find(q=>q.id===it.id),d={price:it.despues};if(Array.isArray(p.tramos))d.tramos=p.tramos.map(t=>({...t,precio:PM.redondear(t.precio*(1+r.pct/100),t.precio)}));
+    Object.assign(p,PS.filtrar(p,d,'masivo',`${r.pct>0?'+':''}${r.pct}%`))});r.pend=PS.tomarPend();return r};
 PM.dibujar=()=>{const box=$('#g_d');if(!box)return;const s=PM.st,v=s.vista,L=s.alc==='cat'?PM.cats():s.alc==='prov'?PM.provs():[];
   const sel=s.alc==='todos'?'':`<div><label>${s.alc==='cat'?'Categoría':'Proveedor'}</label><select id="pm_val"><option value="">(elegí)</option>${L.map(x=>`<option ${x===s.val?'selected':''}>${esc(x)}</option>`).join('')}</select>${L.length?'':`<p class="mu">No hay ${s.alc==='cat'?'categorías cargadas':'proveedores con pedidos'}.</p>`}</div>`;
   const vp=!v?'':v.err?`<div class="tip">${esc(v.err)}</div>`:`<div class="tip"><b>${v.items.length}</b> productos cambiarían de precio (${v.pct>0?'+':''}${v.pct}%)${v.omitidos?` · ${v.omitidos} quedarían en $0 y no se tocan`:''}.</div>${v.items.length?`<div class="wrap"><table><thead><tr><th>Producto</th><th>Antes</th><th>Después</th></tr></thead><tbody>${v.items.slice(0,8).map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt(i.antes)}</td><td>${fmt(i.despues)}</td></tr>`).join('')}</tbody></table></div>${v.items.length>8?`<p class="mu">Se muestran 8 de ${v.items.length}.</p>`:''}<button class="btn" id="pm_ok">Confirmar y aplicar</button>`:''}`;
@@ -2614,7 +2618,7 @@ $('#g_d').addEventListener('click',async e=>{const b=e.target.closest('button'),
   if(b.id==='pm_v'){const pc=$('#pm_pct');if(pc)s.pct=pc.value;s.vista=PM.calc(s.pct,s.alc,s.val);MG.render()}
   if(b.id==='pm_ok'){if(!UT.chk('productos','editar')||!UT.chk('productos','eliminar')||!UT.chk('precios','editar'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}
     const r=PM.aplicar(s.pct,s.alc,s.val);if(r.err)return toast(r.err);save();call('audit','precios.masivo',`${r.pct}% ${s.alc}${s.val?' '+s.val:''}: ${r.items.length} productos`);
-    PM.st={pct:'',alc:'todos',val:'',vista:null};draw();MG.render();toast(`Listo: se actualizaron ${r.items.length} precios`)}});
+    PM.st={pct:'',alc:'todos',val:'',vista:null};draw();MG.render();toast(r.pend?`Listo: ${r.items.length-r.pend} precios actualizados y ${r.pend} bajas quedaron pendientes de aprobación`:`Listo: se actualizaron ${r.items.length} precios`)}});
 </script>
 <script>
 // ===== Resumen financiero y Reportes › Tendencias =====
@@ -2707,6 +2711,108 @@ AC.draw=()=>{if($('#z').classList.contains('hide'))return;const all=AC.lista(),s
 MODS.push(AC.draw);
 </script>
 <script>
+// ===== Precios seguros: bajas con aprobación, registro de cambios de precio y precio cambiado en el carrito =====
+// Quien tiene precios.editar pero no precios.aprobar: las SUBAS (y las bajas dentro del margen de Configuración) se aplican al instante;
+// las demás BAJAS quedan en db.preciosPend y el producto sigue vendiéndose al precio anterior hasta que alguien las apruebe (acá o desde el celular).
+// Todo cambio de precio queda en db.preciosLog. El proceso principal vuelve a controlar esto al guardar (permisos-datos.js).
+const PS={ov:{},pendN:0,aviso:''};
+const _eqj=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const _iso=()=>new Date().toISOString();
+PS.margen=()=>Math.max(0,Number(db.cfg.precioMargen)||0);
+PS.aprueba=()=>can('precios','aprobar');
+PS.efectivo=(p,q)=>{let b=Number(p.price)||0;if(!esPeso(p))[...(p.tramos||[])].sort((x,y)=>x.desde-y.desde).forEach(t=>{if(q>=t.desde)b=Number(t.precio)||0});return b};
+// ¿n queda más barato que v, en alguna cantidad, más que el margen permitido?
+PS.esBaja=(v,n)=>{const m=PS.margen(),qs=new Set([1,...(v.tramos||[]).map(t=>t.desde),...(n.tramos||[]).map(t=>t.desde)]);for(const q of qs){const a=PS.efectivo(v,q),b=PS.efectivo(n,q);if(b<a&&(a-b)/a*100>m+1e-9)return true}return false};
+PS.txtTr=t=>(t||[]).map(x=>x.desde+'='+x.precio).join('; ')||'sin precios por cantidad';
+PS.val=(campo,v)=>campo==='tramos'?PS.txtTr(v):fmt(v);
+PS.registrar=(p,campo,antes,despues,origen,estado,extra={})=>{
+  db.preciosLog=db.preciosLog||[];db.ppid=db.ppid||1;
+  const a=campo==='tramos'?PS.txtTr(antes):antes,d=campo==='tramos'?PS.txtTr(despues):despues;
+  db.preciosLog.push({id:db.ppid++,date:_iso(),user:quien()||'Sin registrar',pid:p.id,nombre:p.name,campo,antes:a,despues:d,origen,estado,...extra});
+  if(PS.aprueba()&&db.preciosLog.length>3000)db.preciosLog.splice(0,db.preciosLog.length-3000);   // solo quien aprueba poda el registro
+  ajuste({tipo:'producto.precio',pid:p.id,txt:`${p.name}: ${campo==='tramos'?'precios por cantidad':'precio'} ${campo==='tramos'?a:fmt(a)} → ${campo==='tramos'?d:fmt(d)} (${origen}${estado==='pendiente'?' · pendiente de aprobación':estado==='rechazado'?' · rechazado':''})`})};
+PS.pedir=(p,campo,antes,nuevo,origen)=>{
+  db.preciosPend=db.preciosPend||[];db.ppid=db.ppid||1;
+  const ya=db.preciosPend.find(x=>x.pid===p.id&&x.campo===campo&&x.estado==='pendiente'),e=ya||{id:db.ppid++,pid:p.id,campo};
+  Object.assign(e,{nombre:p.name,antes:JSON.parse(JSON.stringify(antes)),nuevo:JSON.parse(JSON.stringify(nuevo)),quien:quien()||'Sin registrar',date:_iso(),origen,estado:'pendiente'});
+  if(!ya)db.preciosPend.push(e);
+  PS.registrar(p,campo,antes,nuevo,origen,'pendiente');PS.pendN++;PS.aviso='La baja de precio de '+p.name+' queda pendiente de aprobación: se sigue vendiendo al precio anterior'};
+// d = los campos de precio que se quieren guardar ({price?, tramos?}). Devuelve lo que sí se puede aplicar ahora; lo demás queda pedido.
+PS.filtrar=(p,d,origen)=>{const out={...d};
+  if('price' in d){const np=Number(d.price);if(Math.abs(np-(p.price||0))>0.004){
+    const baja=np<p.price&&(p.price-np)/p.price*100>PS.margen()+1e-9;
+    if(baja&&!PS.aprueba()){out.price=p.price;PS.pedir(p,'price',p.price,np,origen)}else PS.registrar(p,'price',p.price,np,origen,'aplicado')}}
+  if('tramos' in d){const nt=d.tramos||[],ot=p.tramos||[];if(!_eqj(nt,ot)){
+    const base=out.price!==undefined?out.price:p.price;
+    if(!PS.aprueba()&&PS.esBaja({...p,price:base},{...p,price:base,tramos:nt})){out.tramos=ot;PS.pedir(p,'tramos',ot,nt,origen)}else PS.registrar(p,'tramos',ot,nt,origen,'aplicado')}}
+  return out};
+PS.tomarPend=()=>{const n=PS.pendN;PS.pendN=0;return n};
+PS.tomarAviso=()=>{const n=PS.tomarPend(),a=PS.aviso;PS.aviso='';return n?(n===1?a:n+' bajas de precio quedan pendientes de aprobación'):''};
+// Aprobar o rechazar un pedido (solo con precios.aprobar). Al aprobar se aplica el precio.
+PS.resolver=(id,ok,motivo)=>{if(!UT.chk('precios','aprobar'))return false;
+  const x=(db.preciosPend||[]).find(y=>y.id===id&&y.estado==='pendiente');if(!x)return false;
+  const p=db.prods.find(q=>q.id===x.pid);
+  if(ok&&!p){x.estado='rechazado';x.motivo='El producto ya no existe'}
+  else if(ok){if(x.campo==='price'){const a=p.price;p.price=x.nuevo;PS.registrar(p,'price',a,x.nuevo,'aprobación del pedido de '+x.quien,'aprobado')}
+    else{const a=p.tramos||[];p.tramos=JSON.parse(JSON.stringify(x.nuevo));PX.limpiar(p);PS.registrar(p,'tramos',a,x.nuevo,'aprobación del pedido de '+x.quien,'aprobado')}x.estado='aprobado'}
+  else{x.estado='rechazado';x.motivo=String(motivo||'').slice(0,120);PS.registrar(p||{id:x.pid,name:x.nombre},x.campo,x.antes,x.nuevo,'pedido de '+x.quien,'rechazado')}
+  x.por=quien()||'Sin registrar';x.resuelto=_iso();
+  const res=db.preciosPend.filter(y=>y.estado!=='pendiente');if(res.length>300){const sacar=new Set(res.slice(0,res.length-300).map(y=>y.id));db.preciosPend=db.preciosPend.filter(y=>!sacar.has(y.id))}
+  save();draw();toast(ok?(x.estado==='aprobado'?'Precio aprobado y aplicado':x.motivo):'Pedido rechazado');return true};
+// ---- Precio cambiado en el carrito (= descuento): pide descuentos.crear y un motivo ----
+PS.limpiarOv=()=>{Object.keys(PS.ov).forEach(id=>{if(cart[id]===undefined)delete PS.ov[id]})};
+PS.pedirPrecioVenta=p=>{if(PS.ov[p.id]){delete PS.ov[p.id];return drawCart()}
+  if(!UT.chk('descuentos','crear'))return;
+  const ov=document.createElement('div');ov.className='ov';ov.id='ps_ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+  const lista=precioLista(p,cart[p.id]);
+  ov.innerHTML=`<div class="card" style="max-width:420px;width:100%"><h3>Cambiar el precio de esta venta</h3><p class="mu" style="margin-top:0">${esc(p.name)}: precio de lista ${fmt(lista)}. Es un descuento: queda marcado en la venta y en los reportes.</p><div class="form"><div><label for="ps_p">Precio cobrado (ARS)</label><input id="ps_p" inputmode="decimal" autocomplete="off"></div><div><label for="ps_m">Motivo</label><input id="ps_m" maxlength="80" autocomplete="off" placeholder="Ej.: producto golpeado"></div></div><p id="ps_e" class="mu" style="color:var(--bad);min-height:1.2em"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" id="ps_x">Cancelar</button><button class="btn" id="ps_ok">Aplicar</button></div></div>`;
+  document.body.appendChild(ov);$('#ps_p').focus();
+  $('#ps_x').onclick=()=>ov.remove();
+  $('#ps_ok').onclick=()=>{const v=UT.num($('#ps_p').value),m=$('#ps_m').value.trim();
+    if(v==null||!isFinite(v)||v<0||v>=1e9)return $('#ps_e').textContent='Escribí el precio que se cobra (0 o más).';
+    if(m.length<3)return $('#ps_e').textContent='Escribí el motivo del cambio.';
+    PS.ov[p.id]={p:Math.round(v*100)/100,motivo:m};ov.remove();drawCart()}};
+// ---- Reportes: descuentos y precios cambiados ----
+PS.afectada=s=>s&&!s.void&&((s.items||[]).some(i=>i.ov)||Number(s.disc)>0);
+PS.dejado=s=>(s.items||[]).reduce((a,i)=>{const ref=i.ov?Number(i.pl):(Number(s.disc)>0?Math.round(Number(i.price)*100/(100-Number(s.disc)))/100:Number(i.price));return a+Math.max(0,(ref-Number(i.price))*Number(i.qty))},0);
+PS.resumen=ventas=>{const por={};let total=0,n=0;ventas.filter(PS.afectada).forEach(s=>{const d=PS.dejado(s),u=s.user||'Sin registrar';if(d<=0.004)return;n++;total+=d;por[u]=por[u]||{n:0,d:0,mot:new Set()};por[u].n++;por[u].d+=d;(s.items||[]).forEach(i=>{if(i.ov&&i.motivo)por[u].mot.add(i.motivo)})});return{n,total,por}};
+PS.drawDesc=()=>{if($('#rp_desc')===null)$('#kpis').insertAdjacentHTML('afterend','<div class="card" id="rp_desc"></div>');
+  const S=inRange(),R=PS.resumen(S),box=$('#rp_desc');
+  box.innerHTML=`<h3 style="margin-top:0">Descuentos y precios cambiados</h3>${R.n?`<p style="margin:0 0 8px">En el período se dejaron de cobrar <b>${fmt(R.total)}</b> en <b>${R.n}</b> ${R.n===1?'venta':'ventas'} (descuentos a clientes y precios cambiados en el carrito).</p><div class="wrap"><table><thead><tr><th>Usuario</th><th class="n">Ventas</th><th class="n">Dejó de cobrar</th><th>Motivos</th></tr></thead><tbody>${Object.entries(R.por).sort((a,b)=>b[1].d-a[1].d).map(([u,v])=>`<tr><td>${esc(u)}</td><td class="n">${v.n}</td><td class="n">${fmt(v.d)}</td><td style="white-space:normal">${esc([...v.mot].slice(0,3).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mu" style="margin:0">No hubo descuentos ni precios cambiados en este período.</p>'}`;
+  $$('#hist tr').forEach(tr=>{const b=tr.querySelector('[data-p]'),s=b&&db.sales.find(x=>x.id==b.dataset.p);if(s&&PS.afectada(s)&&PS.dejado(s)>0.004&&!tr.querySelector('.ps-tag')){const c=tr.children[1];if(c)c.insertAdjacentHTML('beforeend',` <span class="tag low ps-tag" title="${esc(s.items.filter(i=>i.ov).map(i=>i.motivo).join(' · ')||'Descuento a cliente')}">${s.items.some(i=>i.ov)?'Precio cambiado':'Descuento'} −${fmt(PS.dejado(s))}</span>`)}})};
+{const r0=drawRep;drawRep=function(){const r=r0.apply(this,arguments);PS.drawDesc();return r}}
+// ---- Vista «Precios»: pendientes de aprobación y registro de cambios ----
+$('main').insertAdjacentHTML('beforeend',`<section id="j" class="hide"><div class="card"><div class="lh"><h3>Precios pendientes de aprobación</h3></div><p class="mu" style="margin-top:0" id="ps_ayuda"></p><div class="wrap"><table><thead><tr><th>Fecha</th><th>Pidió</th><th>Producto</th><th>Cambio</th><th>Origen</th><th></th></tr></thead><tbody id="ps_pl"></tbody></table></div></div>
+<div class="card"><div class="lh"><h3>Cambios de precio</h3></div><div class="form"><div><label>Usuario</label><select id="ps_u"></select></div><div><label>Origen</label><select id="ps_o"></select></div><div><label>Buscar producto</label><input id="ps_b" placeholder="Nombre"></div></div><p id="ps_s" class="mu" style="margin:0 0 8px"></p><div class="wrap"><table><thead><tr><th>Fecha</th><th>Usuario</th><th>Producto</th><th>Antes</th><th>Después</th><th>Origen</th><th>Estado</th></tr></thead><tbody id="ps_ll"></tbody></table></div></div></section>`);
+$('#masmenu').insertAdjacentHTML('beforeend','<button data-t="j">Precios</button>');
+{const b=$('#masmenu button[data-t="j"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='j'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
+MODT.j='productos';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.j='Precios';
+{const r0=relevante;relevante=t=>t==='j'?true:r0(t)}
+PS.pendientes=()=>(db.preciosPend||[]).filter(x=>x.estado==='pendiente');
+PS.dif=x=>x.campo==='tramos'?'Por cantidad: '+PS.txtTr(x.antes)+' → '+PS.txtTr(x.nuevo):fmt(x.antes)+' → '+fmt(x.nuevo)+(x.antes>0?` (${((x.nuevo-x.antes)/x.antes*100).toFixed(1).replace('.',',')} %)`:'');
+PS.draw=()=>{if($('#j').classList.contains('hide'))return;const ap=PS.aprueba(),P=PS.pendientes();
+  $('#ps_ayuda').textContent=ap?`Las bajas de precio de tus empleados esperan acá. Mientras tanto se vende al precio anterior. Las subas se aplican solas. Margen de baja sin aprobación: ${PS.margen()} % (se cambia en Configuración).`:'Tus bajas de precio esperan que las apruebe el dueño. Mientras tanto se sigue vendiendo al precio anterior.';
+  $('#ps_pl').innerHTML=P.map(x=>`<tr><td>${new Date(x.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(x.quien)}</td><td><b>${esc(x.nombre)}</b></td><td style="white-space:normal">${esc(PS.dif(x))}</td><td>${esc(x.origen)}</td><td>${ap?`<input data-psm="${x.id}" placeholder="Motivo (si rechazás)" style="width:150px"> <button class="btn" data-psa="${x.id}">Aprobar</button> <button class="btn del" data-psr="${x.id}">Rechazar</button>`:'<span class="tag low">Pendiente</span>'}</td></tr>`).join('')||'<tr><td colspan="6" class="mu">No hay precios pendientes.</td></tr>';
+  const L=(db.preciosLog||[]).slice().reverse(),su=$('#ps_u'),so=$('#ps_o'),cu=su.value,co=so.value,us=[...new Set(L.map(x=>x.user))].sort(),os=[...new Set(L.map(x=>x.origen))].sort();
+  su.innerHTML='<option value="">Todos</option>'+us.map(u=>`<option>${esc(u)}</option>`).join('');su.value=us.includes(cu)?cu:'';so.innerHTML='<option value="">Todos</option>'+os.map(u=>`<option>${esc(u)}</option>`).join('');so.value=os.includes(co)?co:'';
+  const q=norm($('#ps_b').value.trim()),F=L.filter(x=>(!su.value||x.user===su.value)&&(!so.value||x.origen===so.value)&&(!q||norm(x.nombre).includes(q)));
+  $('#ps_s').textContent=`${F.length} ${F.length===1?'cambio':'cambios'}${F.length>200?' · se muestran los 200 más recientes':''}`;
+  const ET={aplicado:'ok',aprobado:'ok',pendiente:'low',rechazado:'out'},f=(x,v)=>x.campo==='tramos'?esc(v):fmt(v);
+  $('#ps_ll').innerHTML=F.slice(0,200).map(x=>`<tr><td>${new Date(x.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(x.user)}</td><td><b>${esc(x.nombre)}</b>${x.campo==='tramos'?' <span class="mu">(por cantidad)</span>':''}</td><td>${f(x,x.antes)}</td><td>${f(x,x.despues)}</td><td>${esc(x.origen)}</td><td><span class="tag ${ET[x.estado]||''}">${esc(x.estado)}</span></td></tr>`).join('')||'<tr><td colspan="7" class="mu">Todavía no hay cambios de precio registrados.</td></tr>'};
+$('#j').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.psa)PS.resolver(+b.dataset.psa,true);if(b.dataset.psr){const m=$(`#j [data-psm="${b.dataset.psr}"]`);PS.resolver(+b.dataset.psr,false,m&&m.value)}});
+['#ps_u','#ps_o'].forEach(s=>$(s).onchange=PS.draw);$('#ps_b').oninput=PS.draw;
+MODS.push(PS.draw);
+// ---- Configuración: margen de baja sin aprobación ----
+{const k=$('#cfg_motivos');if(k)k.insertAdjacentHTML('afterend',`<div class="card" id="cfg_precios" data-kw="precios bajas aprobacion margen descuento empleado"><h3>Bajas de precio</h3><p class="mu cfg-e">Quien no aprueba precios puede subirlos al instante, pero una <b>baja</b> queda pendiente hasta que el dueño la apruebe (acá o desde el celular). Margen: la baja de hasta este porcentaje se aplica sin aprobación. Con 0 %, toda baja pide aprobación.</p><div class="form"><div><label for="cfg_pm">Margen de baja sin aprobación (%)</label><input id="cfg_pm" type="number" min="0" max="100" step="0.5"></div></div></div>`);
+  const i=$('#cfg_pm');if(i){const ver=()=>{i.value=PS.margen();i.disabled=!PS.aprueba()};ver();MODS.push(ver);
+    i.onchange=()=>{if(!UT.chk('precios','aprobar')){ver();return}const v=Math.min(100,Math.max(0,parseFloat(i.value)||0));db.cfg.precioMargen=v;save();i.value=v;toast('Margen guardado: '+v+' %')}}}
+// ---- Campana del dueño ----
+PS.avisos=()=>{if(!PS.aprueba())return[];const o=[],yo=quien();
+  PS.pendientes().forEach(x=>o.push({t:'precios',k:'pp'+x.id,cls:'out',txt:`${x.quien} pidió bajar ${x.nombre}: ${PS.dif(x)}. Aprobalo o rechazalo en Precios.`,ir:'j'}));
+  const desde=Date.now()-7*864e5;(db.preciosLog||[]).filter(x=>x.estado==='aplicado'&&x.user!==yo&&Date.parse(x.date)>=desde&&x.origen!=='carga rápida').slice(-5).forEach(x=>o.push({t:'precios',k:'pl'+x.id,cls:'low',txt:`${x.user} cambió el precio de ${x.nombre}: ${x.campo==='tramos'?String(x.antes)+' → '+String(x.despues):fmt(x.antes)+' → '+fmt(x.despues)}.`,ir:'j'}));
+  return o};
+</script>
+<script>
 // ===== Avisos, preferencias de este equipo y detalles de interfaz (v3.0.0, fase 3) =====
 // - Campana con avisos calculados de los datos reales: vencidos, por vencer, stock bajo, reposición urgente y diferencias de caja.
 //   Cada aviso tiene una clave que incluye su cantidad: si se marca como visto no vuelve a aparecer hasta que cambie.
@@ -2723,7 +2829,7 @@ AV.aplicarTema=()=>{const t=AV.temaActual(),r=document.documentElement;if(t==='c
 AV.elegirTema=(t,soloLocal)=>{if(!AV.TEMAS[t])return;AV.set(p=>{p.tema=t});try{if(typeof sp!=='undefined'&&sp.tema)sp.tema(t)}catch(e){}
   if(!soloLocal&&typeof AU!=='undefined'&&AU.habilitado&&AU.usuario&&typeof call==='function'){try{Promise.resolve(call('setPrefs',{tema:t==='sistema'?'auto':t})).then(r=>{if(r&&r.ok)AU.usuario.prefs=r.prefs;const s=$('#f_t');if(s)s.value=t==='sistema'?'auto':t}).catch(()=>{})}catch(e){}}};
 AV.set=f=>{const p=AV.prefs();f(p);try{localStorage.setItem(AV.K,JSON.stringify(p))}catch(e){}AV.aplicar();return p};
-AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA'};
+AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA',precios:'Cambios y bajas de precio de los empleados'};
 // Estado de las conexiones (lo verifica el proceso principal al abrir el programa y con «Probar conexión»). Solo lo ve quien administra las conexiones.
 const CX={estado:{mp:null,arca:null}};
 AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
@@ -2740,6 +2846,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   (db.cajas||[]).filter(c=>verArqueo&&c.cierre&&(c.observaciones||[]).length&&UT.dk(c.cierre)>=UT.add(UT.hoy(),-14)).forEach(c=>{const u=c.observaciones[c.observaciones.length-1];if(typeof CJ!=='undefined'&&u.uid===CJ.yo().uid&&u.uid)return;o.push({t:'caja',k:'o'+c.id+'-'+c.observaciones.length,cls:'low',txt:`${u.user} dejó una observación sobre su cierre del ${new Date(c.cierre).toLocaleDateString('es-AR')}: «${u.txt}».`,ir:'k'})});
   if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
   if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
+  if(typeof PS!=='undefined')PS.avisos().forEach(x=>o.push(x));   // precios: pedidos pendientes y cambios de los empleados (solo para quien aprueba)
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------
@@ -2810,11 +2917,13 @@ if(NB.ok()){const n=$('#cfg_nb');n.insertAdjacentHTML('beforeend',`<div class="c
 // Los aplica el proceso principal (ver precios-remoto.js) y acá solo se refleja lo hecho, sin pisar lo que el usuario está tocando:
 // se actualiza el precio en memoria, el historial y la versión, y se avisa con un cartelito. No se redibuja si hay una ventana abierta.
 const PCEL={};
-PCEL.refrescar=info=>{if(!info||!Array.isArray(info.cambios)||!info.cambios.length)return;
-  info.cambios.forEach(c=>{const p=db.prods.find(x=>x.id===c.pid);if(p)p.price=c.precio});
+PCEL.refrescar=info=>{if(!info||!Array.isArray(info.cambios))return;
+  info.cambios.forEach(c=>{const p=db.prods.find(x=>x.id===c.pid);if(p){p.price=c.precio;if('tramos' in c){if(c.tramos)p.tramos=c.tramos;else delete p.tramos}}});
   if(Array.isArray(info.ajustes)){db.ajustes=info.ajustes;db.ajid=info.ajid}if(Array.isArray(info.preciosCel))db.preciosCel=info.preciosCel;
+  if(Array.isArray(info.preciosPend)){db.preciosPend=info.preciosPend}if(Array.isArray(info.preciosLog)){db.preciosLog=info.preciosLog}if(info.ppid)db.ppid=info.ppid;   // aprobaciones y rechazos hechos desde el celular
   if(typeof info.rev==='number'){rev=info.rev;db.rev=info.rev}
-  const c0=info.cambios[0];toast('El dueño cambió el precio de '+c0.nombre+' desde el celular'+(info.cambios.length>1?' (y '+(info.cambios.length-1)+' más)':''));
+  if(info.cambios.length){const c0=info.cambios[0];toast('El dueño cambió el precio de '+c0.nombre+' desde el celular'+(info.cambios.length>1?' (y '+(info.cambios.length-1)+' más)':''))}
+  else if(Array.isArray(info.preciosPend))toast('El dueño resolvió un pedido de precio desde el celular');
   if(!document.querySelector('.ov'))draw()};
 if(ED&&sp.precios)sp.precios.alCambiar(PCEL.refrescar);
 // Cobros de deudas registrados desde el celular: la PC ya los guardó (proceso principal); acá se trae lo nuevo a la ventana para no pisarlo al guardar.

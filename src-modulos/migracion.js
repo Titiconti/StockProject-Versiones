@@ -55,7 +55,7 @@ MG.aplicar=(ent,filas,{modo='actualizar',stock='sumar'}={})=>{const ok=filas.fil
   const prev=ent==='productos'?{prods:db.prods,nid:db.nid,lid:db.lid}:ent==='clientes'?{clients:db.clients,cid:db.cid}:{cargos:db.cargos,cgid:db.cgid},snap=JSON.stringify(prev);
   db.cfg.ultimaImport=snap.length<8e6?{fecha,ent,n:ok.length,prev:snap}:{fecha,ent,n:ok.length,prev:null};
   ok.forEach(f=>{const x=f.v;
-    if(ent==='productos'){let p=f.ref&&db.prods.find(q=>q.id===f.ref);if(p){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(p,{name:x.name,price:can('precios','editar')?x.price:p.price,cost:VC&&can('costos','editar')?x.cost:p.cost,min:x.min});if(x.code)p.code=x.code;r.actualizados++;
+    if(ent==='productos'){let p=f.ref&&db.prods.find(q=>q.id===f.ref);if(p){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(p,{name:x.name,cost:VC&&can('costos','editar')?x.cost:p.cost,min:x.min},PS.filtrar(p,{price:can('precios','editar')?x.price:p.price},'importación'));if(x.code)p.code=x.code;r.actualizados++;
         if(x.stock>0&&stock==='reemplazar'){p.lots=[];addLot(p,'Importado '+fecha.slice(0,10),x.stock,x.exp)}else if(x.stock>0&&stock==='sumar')addLot(p,'Importado '+fecha.slice(0,10),x.stock,x.exp)}
       else{p={id:db.nid++,name:x.name,code:x.code,price:x.price,cost:VC&&can('costos','editar')?x.cost:0,min:x.min,lots:[]};db.prods.push(p);if(x.stock>0)addLot(p,'Inicial',x.stock,x.exp);r.nuevos++}}
     if(ent==='clientes'){let c=f.ref&&cl$(f.ref);const d={name:x.name,phone:x.phone,mail:x.mail,disc:x.disc,note:x.note};if(x.limite)d.limite=x.limite;if(c){if(modo==='soloNuevos'){r.omitidos++;return}Object.assign(c,d);r.actualizados++}else{db.clients.push({id:db.cid++,...d});r.nuevos++}}
@@ -92,8 +92,8 @@ $('#g_d').onclick=async e=>{const b=e.target.closest('button');if(!b||!MG.st)ret
   if(id==='mg_n1'){s.paso=2;s.fin='';MG.render()}if(id==='mg_a1'){s.paso=1;MG.render()}if(id==='mg_a2'){s.paso=2;MG.render()}if(id==='mg_a3'){s.paso=3;MG.render()}if(id==='mg_a4'){s.paso=4;MG.render()}
   if(id==='mg_n3'){const falt=MG.ENT[s.ent].campos.filter(f=>f.req&&s.map[f.k]==null);if(falt.length)return toast('Falta indicar la columna de: '+falt.map(f=>f.lab).join(', '));db.cfg.mapeos=db.cfg.mapeos||{};db.cfg.mapeos[s.ent+'|'+s.headers.map(MGN).join(',')]=s.map;MG.revalidar();s.paso=4;MG.render()}
   if(id==='mg_n4'){s.paso=5;MG.render()}
-  if(id==='mg_ok'){if(!UT.chk('productos','crear')||!UT.chk('clientes','crear'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}const r=MG.aplicar(s.ent,s.filas,{modo:s.modo,stock:s.stock});save();call('audit','migracion.importar',`${s.ent}: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos (${s.archivo})`);
-    const fin=`Importación lista: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos.`;MG.st=MG.nuevo();MG.st.fin=fin;draw();MG.render();toast(fin)}
+  if(id==='mg_ok'){if(!UT.chk('productos','crear')||!UT.chk('clientes','crear'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}PS.tomarPend();const r=MG.aplicar(s.ent,s.filas,{modo:s.modo,stock:s.stock}),pn=PS.tomarPend();save();call('audit','migracion.importar',`${s.ent}: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos (${s.archivo})`);
+    const fin=`Importación lista: ${r.nuevos} nuevos, ${r.actualizados} actualizados, ${r.omitidos} omitidos.${pn?` ${pn} bajas de precio quedaron pendientes de aprobación.`:''}`;MG.st=MG.nuevo();MG.st.fin=fin;draw();MG.render();toast(fin)}
   if(id==='mg_un'){if(!UT.chk('productos','eliminar')||!armed('mgun'))return;if(MG.deshacer()){save();call('audit','migracion.deshacer');MG.st=MG.nuevo();MG.st.fin='Se deshizo la última importación.';draw();MG.render()}}
   if(b.dataset.ex){if(!UT.chk('respaldo','ver'))return;const t=b.dataset.ex;let txt,nom=`${t}-${UT.hoy()}.csv`;
     if(t==='json'&&!VC)return toast('Tu usuario no puede exportar los datos completos: incluyen costos');

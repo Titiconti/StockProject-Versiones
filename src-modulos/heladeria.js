@@ -94,7 +94,7 @@ HL.drawPant=()=>{if($('#hl').classList.contains('hide'))return;const pp=HL.puede
   $('#hl_gl').onclick=acc('hl_gl');$('#hl_tl').addEventListener('click',acc('hl_tl'));$('#hl_tl').addEventListener('change',e=>{const s=e.target.closest('[data-te]');if(!s)return;if(!HL.puedeStock()){draw();return sin()}fin(HL.vincular(+s.dataset.te,s.value===''?'':+s.value))});$('#hl_inv').onclick=acc('hl_inv');
   // Cambio de precio de un tamaño: se guarda al salir del campo.
   $('#hl_tl').onchange=e=>{const i=e.target,p=db.prods.find(x=>x.id===+i.dataset.tp);if(!p)return;if(!HL.puedePrecios()){draw();return sin()}
-    const v=PX.num(i.value);if(i.value.trim()===''||!(v>=0)){draw();return toast('Precio inválido')}if(Math.abs(v-p.price)>0.004){ajuste({tipo:'producto.precio',pid:p.id,txt:p.name+': precio '+fmt(p.price)+' → '+fmt(v)});p.price=v}save();draw()}}
+    const v=PX.num(i.value);if(i.value.trim()===''||!(v>=0)){draw();return toast('Precio inválido')}if(Math.abs(v-p.price)>0.004){Object.assign(p,PS.filtrar(p,{price:v},'programa'));const n=PS.tomarPend();if(n)toast('La baja de precio queda pendiente de aprobación')}save();draw()}}
 MODS.push(()=>HL.drawPant());
 
 // ---------- Conteo de baldes dentro de Inventario (solo heladería): mismas funciones HL.cargar / HL.ajustar ----------

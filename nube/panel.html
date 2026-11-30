@@ -507,6 +507,16 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
         hecho();
       }).catch(function () { avisoPrecio = 'No se pudo conectar con el servidor. Probá de nuevo.'; hecho(); });
   }
+  function resolverPrecio(x, accion, hecho) {
+    fetch('/api/precio', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: x.pid, pend: x.id, accion: accion }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (r) {
+        if (r.s === 201) { avisoPrecio = (accion === 'aprobar' ? 'Aprobación enviada' : 'Rechazo enviado') + '. Queda Pendiente hasta que el local lo aplique (la computadora del negocio tiene que estar prendida).'; if (datos) datos.cambios = lista(datos.cambios).concat([r.j.cambio]); cargar(); }
+        else if (r.s === 401) pedirClave('La sesión se cerró. Ingresá de nuevo.');
+        else avisoPrecio = (r.j && r.j.error) || 'No se pudo enviar. Probá de nuevo.';
+        hecho();
+      }).catch(function () { avisoPrecio = 'No se pudo conectar con el servidor. Probá de nuevo.'; hecho(); });
+  }
   function vistaStock(cont) {
     var cuerpo = h('div');
     var inp = h('input', { class: 'campo', type: 'search', placeholder: 'Buscar por nombre, código o categoría', 'aria-label': 'Buscar producto', value: busca,
@@ -534,7 +544,22 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       if (avisoPrecio) cuerpo.appendChild(h('p', { class: 'nota', role: 'status' }, avisoPrecio));
       if (cam.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Cambios de precio'), cam.slice(-6).reverse().map(function (c) {
         var e2 = c.estado === 'aplicado' ? eti('ok', 'Aplicado') : c.estado === 'rechazado' ? eti('mal', 'Rechazado') : eti('avi', 'Pendiente');
+        if (c.accion) return fila(txt(c.n), (c.accion === 'aprobar' ? 'Aprobación del cambio de precio' : 'Rechazo del cambio de precio') + (c.estado === 'rechazado' && c.motivo ? ' · ' + txt(c.motivo) : '') + (c.estado === 'pendiente' ? ' · espera al local' : ''), e2);
         return fila(txt(c.n), plata(c.visto) + ' → ' + plata(c.precio) + (c.estado === 'rechazado' && c.motivo ? ' · ' + txt(c.motivo) : '') + (c.estado === 'pendiente' ? ' · espera al local' : ''), e2);
+      })));
+      // Bajas de precio que pidió un empleado: el dueño las aprueba o las rechaza (el local las aplica cuando esté prendido).
+      var yaResp = {}; cam.forEach(function (c) { if (c.accion && c.estado === 'pendiente') yaResp[c.pend] = true; });
+      var pps = lista(foto().preciosPend).filter(function (x) { return !yaResp[x.id]; });
+      if (pps.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Precios pendientes de aprobación'), pps.map(function (x) {
+        var dif = x.campo === 'tramos' ? 'Por cantidad: ' + txt(x.antes) + ' → ' + txt(x.nuevo) : plata(x.antes) + ' → ' + plata(x.nuevo);
+        return h('div', { class: 'it' }, fila(txt(x.n), txt(x.quien) + ' pidió: ' + dif + (x.fecha ? ' · ' + fecha(Date.parse(x.fecha), fmt.fh) : ''), [eti('avi', 'Pendiente')]),
+          h('div', { class: 'edit' }, h('button', { type: 'button', class: 'primario', onclick: function () { resolverPrecio(x, 'aprobar', pintar); } }, 'Aprobar'),
+            h('button', { type: 'button', class: 'enlace', onclick: function () { resolverPrecio(x, 'rechazar', pintar); } }, 'Rechazar')));
+      })));
+      var hcp = lista(foto().cambiosPrecio);
+      if (hcp.length && !q && !soloProblemas) cuerpo.appendChild(h('div', { class: 'tarj' }, h('b', null, 'Historial de precios'), hcp.slice(-8).reverse().map(function (x) {
+        var e3 = x.estado === 'pendiente' ? eti('avi', 'Pendiente') : x.estado === 'rechazado' ? eti('mal', 'Rechazado') : eti('ok', x.estado === 'aprobado' ? 'Aprobado' : 'Aplicado');
+        return fila(txt(x.n), (x.campo === 'tramos' ? 'Por cantidad: ' + txt(x.antes) + ' → ' + txt(x.despues) : plata(x.antes) + ' → ' + plata(x.despues)) + ' · ' + txt(x.usuario) + (x.fecha ? ' · ' + fecha(Date.parse(x.fecha), fmt.fh) : '') + ' · ' + txt(x.origen), e3);
       })));
       // Promos y packs: no son stock (no tienen existencias propias); se listan aparte, sin stock.
       var promos = lista(foto().promos);

@@ -17,8 +17,9 @@ PM.calc=(pct,alc,val)=>{pct=typeof pct==='number'?pct:UT.num(pct);
 // Aplica de verdad. Revalida todo y comprueba permisos acá (no solo en la pantalla).
 PM.aplicar=(pct,alc,val)=>{if(!can('productos','editar')||!can('precios','editar')||!can('productos','eliminar'))return{err:'Tu usuario no tiene permiso para cambiar precios en forma masiva'};
   const r=PM.calc(pct,alc,val);if(r.err)return r;
-  r.items.forEach(it=>{const p=db.prods.find(q=>q.id===it.id);p.price=it.despues;if(Array.isArray(p.tramos))p.tramos.forEach(t=>{t.precio=PM.redondear(t.precio*(1+r.pct/100),t.precio)});
-    ajuste({tipo:'producto.precio',pid:p.id,txt:`${p.name}: precio ${fmt(it.antes)} → ${fmt(it.despues)} (${r.pct>0?'+':''}${r.pct}%)`})});return r};
+  PS.tomarPend();   // las bajas de quien no aprueba precios quedan pendientes (preciosseg.js); las subas se aplican
+  r.items.forEach(it=>{const p=db.prods.find(q=>q.id===it.id),d={price:it.despues};if(Array.isArray(p.tramos))d.tramos=p.tramos.map(t=>({...t,precio:PM.redondear(t.precio*(1+r.pct/100),t.precio)}));
+    Object.assign(p,PS.filtrar(p,d,'masivo',`${r.pct>0?'+':''}${r.pct}%`))});r.pend=PS.tomarPend();return r};
 PM.dibujar=()=>{const box=$('#g_d');if(!box)return;const s=PM.st,v=s.vista,L=s.alc==='cat'?PM.cats():s.alc==='prov'?PM.provs():[];
   const sel=s.alc==='todos'?'':`<div><label>${s.alc==='cat'?'Categoría':'Proveedor'}</label><select id="pm_val"><option value="">(elegí)</option>${L.map(x=>`<option ${x===s.val?'selected':''}>${esc(x)}</option>`).join('')}</select>${L.length?'':`<p class="mu">No hay ${s.alc==='cat'?'categorías cargadas':'proveedores con pedidos'}.</p>`}</div>`;
   const vp=!v?'':v.err?`<div class="tip">${esc(v.err)}</div>`:`<div class="tip"><b>${v.items.length}</b> productos cambiarían de precio (${v.pct>0?'+':''}${v.pct}%)${v.omitidos?` · ${v.omitidos} quedarían en $0 y no se tocan`:''}.</div>${v.items.length?`<div class="wrap"><table><thead><tr><th>Producto</th><th>Antes</th><th>Después</th></tr></thead><tbody>${v.items.slice(0,8).map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt(i.antes)}</td><td>${fmt(i.despues)}</td></tr>`).join('')}</tbody></table></div>${v.items.length>8?`<p class="mu">Se muestran 8 de ${v.items.length}.</p>`:''}<button class="btn" id="pm_ok">Confirmar y aplicar</button>`:''}`;
@@ -31,4 +32,4 @@ $('#g_d').addEventListener('click',async e=>{const b=e.target.closest('button'),
   if(b.id==='pm_v'){const pc=$('#pm_pct');if(pc)s.pct=pc.value;s.vista=PM.calc(s.pct,s.alc,s.val);MG.render()}
   if(b.id==='pm_ok'){if(!UT.chk('productos','editar')||!UT.chk('productos','eliminar')||!UT.chk('precios','editar'))return;if(EDA&&sp.now)try{await sp.now()}catch(x){}
     const r=PM.aplicar(s.pct,s.alc,s.val);if(r.err)return toast(r.err);save();call('audit','precios.masivo',`${r.pct}% ${s.alc}${s.val?' '+s.val:''}: ${r.items.length} productos`);
-    PM.st={pct:'',alc:'todos',val:'',vista:null};draw();MG.render();toast(`Listo: se actualizaron ${r.items.length} precios`)}});
+    PM.st={pct:'',alc:'todos',val:'',vista:null};draw();MG.render();toast(r.pend?`Listo: ${r.items.length-r.pend} precios actualizados y ${r.pend} bajas quedaron pendientes de aprobación`:`Listo: se actualizaron ${r.items.length} precios`)}});

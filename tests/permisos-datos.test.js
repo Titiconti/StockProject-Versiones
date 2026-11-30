@@ -47,7 +47,8 @@ assert(autorizar(base, con(o => { o.ajustes = []; }), emp), 'borrar el historial
 
 // Precios y costos: con productos.editar (empleado por defecto) sí; si se le quita, no.
 const sinEditar = (m, a) => !(m === 'productos' && a === 'editar') && emp(m, a);
-assert.strictEqual(autorizar(base, con(o => { o.prods[0].price = 1; }), emp), null);
+assert(autorizar(base, con(o => { o.prods[0].price = 1; }), emp), 'bajar un precio pide aprobación (precios-seguros.test.js)');
+assert.strictEqual(autorizar(base, con(o => { o.prods[0].price = 500; }), emp), null, 'subirlo no');
 assert(autorizar(base, con(o => { o.prods[0].price = 1; }), sinEditar), 'cambiar precio sin permiso');
 assert(autorizar(base, con(o => { o.prods[0].cost = 1; }), sinEditar), 'cambiar costo sin permiso');
 assert.strictEqual(autorizar(base, con(o => { o.prods[0].lots[0].qty = 3; }), sinEditar), null, 'el stock baja al vender');
