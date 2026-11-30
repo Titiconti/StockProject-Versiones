@@ -2001,7 +2001,7 @@ CJ.yaDevuelto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=
 CJ.yaDevueltoMonto=s=>{const m={};(s.devs||[]).forEach(d=>d.items.forEach(x=>{m[x.i]=CJ.r2((m[x.i]||0)+x.m)}));return m};
 CJ.netoLinea=(s,i)=>{const lin=x=>x.tot!=null?x.tot:x.qty*x.price,suma=s.items.reduce((a,x)=>a+lin(x),0);return CJ.r2(lin(i)*(suma>0?s.total/suma:1))};   // lo que realmente pagó la línea (con descuentos)
 // pedido: { [índice de línea]: cantidad en unidad de stock }. Devuelve { items:[{i,q,m}], monto } o { err }.
-CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anulada'};if(s.fe&&s.fe.cae)return{err:'Esa venta tiene factura de ARCA: anulala (se emite la nota de crédito)'};if(s.pay==='Cuenta corriente')return{err:'Esa venta quedó en cuenta corriente: no hay efectivo que devolver'};
+CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anulada'};if(s.pay==='Cuenta corriente')return{err:'Esa venta quedó en cuenta corriente: no hay efectivo que devolver'};
   const ya=CJ.yaDevuelto(s),yaM=CJ.yaDevueltoMonto(s),items=[];let monto=0;
   for(const [k,v] of Object.entries(pedido||{})){const idx=+k,i=s.items[idx],q=+v;if(!i||!isFinite(q)||q<0)return{err:'Cantidad inválida'};if(q===0)continue;
     const vendido=CJ.stockDe(i),resto=CJ.r2(vendido-(ya[idx]||0));if(q>resto+0.0005)return{err:'No se puede devolver más de lo vendido ('+i.name+': quedan '+(UT.esKg(i)?UT.kg3(resto):resto)+')'};
@@ -2018,11 +2018,12 @@ CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Nec
   d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
   db.devsN=(db.devsN||0)+1;   // contador barato para invalidar los totales por cliente
   (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
+  if(typeof FA!=='undefined'&&FA.alDevolver)FA.alDevolver(s,s.devs[s.devs.length-1]);   // venta facturada: la devolución genera su nota de crédito
   ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
   save();return{ok:true,monto:d.monto,items:d.items}};
 CJ.formDevolver=(ventaId)=>{if(!CJ.abierta())return toast('Abrí tu caja para devolver efectivo');if(!CJ.puedeDevolver())return;
   const F=x=>new Date(x).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
-  if(!ventaId){const L=db.sales.filter(s=>!s.void&&s.pay!=='Cuenta corriente'&&!(s.fe&&s.fe.cae)).slice(-40).reverse();
+  if(!ventaId){const L=db.sales.filter(s=>!s.void&&s.pay!=='Cuenta corriente'&&true).slice(-40).reverse();
     return CJ.ov(`<h3>Devolver una venta</h3><p class="mu" style="margin-top:0">Elegí la venta. La devolución es siempre en efectivo y sale de tu caja.</p><div class="wrap"><table><tbody>${L.map(s=>`<tr><td>N.º ${String(s.id).padStart(6,'0')}<br><span class="mu">${F(s.date)}</span></td><td style="white-space:normal">${esc(s.items.map(i=>UT.cantTxt(i)+'× '+i.name).join(', '))}</td><td class="n"><b>${fmt(s.total)}</b></td><td><button class="btn sec" data-cjv="${s.id}">Elegir</button></td></tr>`).join('')||'<tr><td class="mu">No hay ventas para devolver.</td></tr>'}</tbody></table></div><div style="margin-top:10px"><button class="btn sec" data-cjx="1">Cancelar</button></div>`)}
   const s=db.sales.find(x=>x.id===ventaId);if(!s)return;const ya=CJ.yaDevuelto(s);
   CJ.ov(`<h3>Devolver · venta N.º ${String(s.id).padStart(6,'0')}</h3><p class="mu" style="margin-top:0">${F(s.date)} · ${esc(s.pay)} · ${fmt(s.total)}. Escribí cuánto devuelve el cliente de cada producto.</p>
@@ -2335,7 +2336,7 @@ PRM.guardar=({id,name,price,comps})=>{
   const comp=[...m].map(([cid,q])=>({id:cid,q})),cost=Math.round(comp.reduce((a,c)=>a+(db.prods.find(x=>x.id===c.id).cost||0)*c.q,0)*100)/100;
   let p=id!=null?db.prods.find(x=>x.id===id&&x.tipo==='promo'):null;
   if(id!=null&&!p)return{err:'La promo no existe'};
-  if(p)Object.assign(p,{name,price,cost,comp});else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
+  if(p)Object.assign(p,{name,cost,comp},PS.filtrar(p,{price},'programa'));else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
   save();return{ok:true,p}};
 PRM.eliminar=id=>{const p=db.prods.find(x=>x.id===id&&x.tipo==='promo');if(!p)return{err:'La promo no existe'};db.prods=db.prods.filter(x=>x!==p);delete cart[id];delete cartImp[id];save();return{ok:true}};
 PRM.contenido=p=>(p.comp||[]).map(c=>{const x=db.prods.find(y=>y.id===c.id);return PRM.q(x,c.q)+' × '+(x?esc(PRM.nombre(x)):'<i>(eliminado)</i>')}).join(' + ');
@@ -3244,21 +3245,72 @@ if(FA.ok()){
   $('#masmenu').insertAdjacentHTML('beforeend','<button data-t="cpb">Comprobantes</button>');
   {const b=$('#masmenu button[data-t="cpb"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='cpb'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
   MODT.cpb='ventas';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.cpb='Comprobantes';
+  FA.tagEst={emitida:'<span class="tag">Emitida</span>',pendiente:'<span class="tag low">Pendiente</span>',error:'<span class="tag out">Con error</span>'};
+  FA.fechaHora=d=>new Date(d).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
+  FA.filaF=s=>{const st=FA.estadoDe(s),det=st==='emitida'?esc(FA.nombre(s.fe))+' · CAE '+esc(s.fe.cae)+(FA.requiereNC(s)?' <span class="tag out">Requiere nota de crédito</span>':''):st==='error'?esc(s.fe.err||'ARCA rechazó el comprobante'):(FA.vencida(s)?'<b style="color:var(--bad)">Plazo vencido</b> · ':'')+(s.fp?(s.fp.cuando==='al_cierre'?'Se factura al cierre del día':'Hasta el '+new Date(s.fp.limite).toLocaleDateString('es-AR')):'Sin conexión con ARCA: se reintenta sola'),
+      acc=st==='error'?`<button class="btn sec" data-fcr="${s.id}">Reintentar</button>`:st==='pendiente'?`<button class="btn sec" data-fcf="${s.id}">Facturar</button>`:(FA.requiereNC(s)?`<button class="btn sec" data-fcq="${s.id}">Emitir nota de crédito</button>`:'');
+    return {d:s.date,h:`<tr><td>${FA.fechaHora(s.date)}</td><td>N.º ${String(s.id).padStart(6,'0')}</td><td>${esc(FA.medioDe(s))}</td><td>${fmt(s.total)}</td><td>${FA.tagEst[st]||''}</td><td style="white-space:normal">${det}</td><td>${acc}</td></tr>`}};
   FA.tabla=()=>{const d=$('#fc_d').value,h=$('#fc_h').value,m=$('#fc_m').value,e=$('#fc_e').value;
-    const L=db.sales.filter(s=>(FA.estadoDe(s)||FA.requiereNC(s))&&(!d||UT.dk(s.date)>=d)&&(!h||UT.dk(s.date)<=h)&&(!m||FA.medioDe(s)===m)&&(!e||(e==='nc'?FA.requiereNC(s):FA.estadoDe(s)===e))).sort((a,b)=>b.id-a.id);
-    const tag={emitida:'<span class="tag">Emitida</span>',pendiente:'<span class="tag low">Pendiente</span>',error:'<span class="tag out">Con error</span>'};
-    $('#fc_s').textContent=`${L.length} ${L.length===1?'comprobante':'comprobantes'}${L.length>200?' · se muestran los 200 más recientes':''}`;
-    $('#fc_l').innerHTML=L.slice(0,200).map(s=>{const st=FA.estadoDe(s),det=st==='emitida'?esc(FA.nombre(s.fe))+' · CAE '+esc(s.fe.cae)+(FA.requiereNC(s)?' <span class="tag out">Requiere nota de crédito</span>':''):st==='error'?esc(s.fe.err||'ARCA rechazó el comprobante'):(FA.vencida(s)?'<b style="color:var(--bad)">Plazo vencido</b> · ':'')+(s.fp?(s.fp.cuando==='al_cierre'?'Se factura al cierre del día':'Hasta el '+new Date(s.fp.limite).toLocaleDateString('es-AR')):'Sin conexión con ARCA: se reintenta sola');
-      return `<tr><td>${new Date(s.date).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td><td>N.º ${String(s.id).padStart(6,'0')}</td><td>${esc(FA.medioDe(s))}</td><td>${fmt(s.total)}</td><td>${tag[st]||''}</td><td style="white-space:normal">${det}</td><td>${st==='error'?`<button class="btn sec" data-fcr="${s.id}">Reintentar</button>`:st==='pendiente'?`<button class="btn sec" data-fcf="${s.id}">Facturar</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No hay comprobantes con estos filtros.</td></tr>'};
+    const L=db.sales.filter(s=>(FA.estadoDe(s)||FA.requiereNC(s))&&(!d||UT.dk(s.date)>=d)&&(!h||UT.dk(s.date)<=h)&&(!m||FA.medioDe(s)===m)&&(!e||(e==='nc'?FA.requiereNC(s):FA.estadoDe(s)===e))).map(FA.filaF);
+    const R=[...L,...(e==='nc'||!FA.ncFilas?[]:FA.ncFilas(d,h,m,e))].sort((a,b)=>a.d<b.d?1:-1);
+    $('#fc_s').textContent=`${R.length} ${R.length===1?'comprobante':'comprobantes'}${R.length>200?' · se muestran los 200 más recientes':''}`;
+    $('#fc_l').innerHTML=R.slice(0,200).map(x=>x.h).join('')||'<tr><td colspan="7" class="mu">No hay comprobantes con estos filtros.</td></tr>'};
   FA.dibujarTabla=()=>{if($('#cpb').classList.contains('hide'))return;const m=$('#fc_m'),a=m.value;m.innerHTML='<option value="">Todos</option>'+FA.listaMedios().map(x=>`<option>${esc(x)}</option>`).join('');m.value=FA.listaMedios().includes(a)?a:'';FA.tabla()};
   ['#fc_d','#fc_h','#fc_m','#fc_e'].forEach(s=>$(s).onchange=FA.tabla);
   $('#fc_lote').onclick=async()=>{const r=await FA.lote(UT.hoy());toast(FA.resumenLote(r))};
   // Reintentar es seguro: la venta ya emitida no se vuelve a pedir, y ARCA se consulta antes de reintentar.
-  $('#fc_l').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=+(b.dataset.fcr||b.dataset.fcf),s=db.sales.find(x=>x.id===id);if(!s)return;
+  $('#fc_l').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.fcn||b.dataset.fcv||b.dataset.fcq)return FA.accionNC&&FA.accionNC(b);const id=+(b.dataset.fcr||b.dataset.fcf),s=db.sales.find(x=>x.id===id);if(!s)return;
     if(b.dataset.fcr){b.disabled=true;const r=await FA.emitir(id,(s.fe&&s.fe.receptor)||FA.receptorDe(s.cid?cl$(s.cid):null),true);toast(r&&r.ok?'Comprobante emitido':r&&r.pendiente?'Sin conexión con ARCA: probá de nuevo en un rato':'Sigue con error: '+((r&&r.err)||'revisá los datos'));FA.dibujarTabla()}else FA.dialogo(s)};
   MODS.push(FA.dibujarTabla);
   FA.pintarMedios();MODS.push(()=>{if($('#fa_med')&&!$('#fa_med').contains(document.activeElement))FA.pintarMedios()});
   setInterval(()=>FA.retomar(),6e4);setTimeout(()=>FA.retomar(),7e3)}
+</script>
+<script>
+// ===== ARCA: notas de crédito (devolución parcial y anulación total de una venta facturada) =====
+// Anulación total: la emite FA.anular (arca.js) y queda en s.fe.nc. Devolución parcial en efectivo (caja.js -> FA.alDevolver): cada devolución genera su nota de crédito
+// por el importe devuelto, guardada en s.ncs = [{ devId, monto, date, estado:'pendiente'|'ok'|'error', fe?, err? }]. Si ARCA falla la devolución ya quedó hecha en el local
+// y la nota queda pendiente: se reintenta sola (sin duplicar: el programa principal usa el mismo diario de intentos y consulta a ARCA antes de reintentar).
+FA.ncEstado=n=>n.cae?'ok':n.estado==='error'?'error':'pendiente';
+// Todas las notas de crédito de una venta, con la misma forma: { key, tipo:'total'|'parcial', monto, date, estado, fe, err, devId }.
+FA.ncsDe=s=>{const o=[];if(s.fe&&s.fe.nc&&(s.fe.nc.cae||s.fe.nc.estado==='pendiente'))o.push({key:'t',tipo:'total',monto:s.total,date:s.voidAt||s.fe.nc.fecha||s.date,estado:FA.ncEstado(s.fe.nc),fe:s.fe.nc.cae?s.fe.nc:null,err:''});
+  (s.ncs||[]).forEach(n=>o.push({key:'d'+n.devId,tipo:'parcial',monto:n.monto,date:n.date,estado:n.estado,fe:n.fe||null,err:n.err||'',devId:n.devId}));return o};
+// Factura con devolución que todavía no tiene su nota de crédito emitida.
+FA.requiereNC=s=>!!(s&&!s.void&&s.fe&&s.fe.cae&&(s.devs||[]).some(d=>!(s.ncs||[]).some(n=>n.devId===d.id&&n.estado==='ok')));
+FA.nuevaNC=(s,dev)=>{s.ncs=s.ncs||[];let n=s.ncs.find(x=>x.devId===dev.id);if(!n){n={devId:dev.id,monto:dev.monto,date:dev.date,estado:'pendiente'};s.ncs.push(n)}return n};
+// Gancho de la devolución en efectivo (caja.js): si la venta está facturada, se genera su nota de crédito.
+FA.alDevolver=(s,dev)=>{if(!FA.ok()||!s||!dev||!s.fe||!s.fe.cae)return;FA.nuevaNC(s,dev);setTimeout(()=>FA.emitirNC(s.id,dev.id),0)};   // después de que la devolución termine de guardarse (si no, el programa principal todavía no la conoce)
+FA.emitirNC=async(id,devId,callado)=>{const k='nc'+id+'.'+devId;if(FA.ids.has(k))return null;FA.ids.add(k);
+  try{try{await chain}catch(e){}let s=db.sales.find(x=>x.id===id),n=s&&(s.ncs||[]).find(x=>x.devId===devId);if(!n||n.estado==='ok')return null;
+    let r;try{r=await sp.arca.nc(id,devId)}catch(x){r={ok:false,err:'No se pudo emitir la nota de crédito'}}
+    s=db.sales.find(x=>x.id===id);n=s&&(s.ncs||[]).find(x=>x.devId===devId);if(!n)return r;
+    if(r.ok){n.estado='ok';n.fe=r.fe;delete n.err;if(!callado)toast('Nota de crédito emitida · CAE '+r.fe.cae)}
+    else if(r.pendiente){n.estado='pendiente';n.err=String(r.err||'').slice(0,300);if(!callado)toast('Sin conexión con ARCA: la devolución quedó hecha y la nota de crédito se emite sola cuando vuelva')}
+    else{n.estado='error';n.err=String(r.err||'').slice(0,300);if(!callado)toast('No se pudo emitir la nota de crédito: '+n.err)}
+    save();draw();return r}finally{FA.ids.delete(k)}};
+// Una a una, en orden; si se corta la conexión se frena (el resto sigue pendiente).
+FA.reintentarNC=async()=>{if(FA.busy||!FA.ok())return;FA.busy=true;try{await FA.cargar();if(!FA.e||!FA.e.listo)return;
+  for(const s of db.sales.filter(x=>!x.void&&(x.ncs||[]).some(n=>n.estado==='pendiente'))){for(const n of s.ncs.filter(x=>x.estado==='pendiente')){const r=await FA.emitirNC(s.id,n.devId,true);if(r&&!r.ok&&r.pendiente)return}}}finally{FA.busy=false}};
+// Ticket de la nota de crédito: una "venta" de ticket con los datos de la nota (mismo diseño que la factura).
+FA.ncVenta=(s,nc)=>{const orig=s.fe;let items,fe;
+  if(nc.tipo==='total'){items=s.items.map(i=>({...i,lots:undefined,lp:undefined}));fe=s.fe.nc}
+  else{const dev=(s.devs||[]).find(d=>d.id===nc.devId)||{items:[]};fe=nc.fe;items=dev.items.map(x=>{const i=s.items[x.i]||{},kg=UT.esKg(i);return{name:i.name||'?',price:i.price,...(kg?{u:'kg',g:x.q,qty:x.q/1000}:{qty:x.q}),tot:x.m}})}
+  return{id:s.id,date:nc.date||(fe&&fe.fecha?fe.fecha+'T12:00:00':s.date),items,total:nc.monto,pay:'Efectivo',fe,nc:true,orig,cid:s.cid,cname:s.cname}};
+FA.verNC=(s,nc)=>{if(nc.estado!=='ok'||!nc.fe)return toast('Esa nota de crédito todavía no se emitió');printTicket(FA.ncVenta(s,nc))};
+// Comprobantes: las notas aparecen debajo de su factura, vinculadas.
+FA.ncFilas=(d,h,m,e)=>{const o=[];db.sales.forEach(s=>{if(!s.fe||!s.fe.cae)return;if(m&&FA.medioDe(s)!==m)return;
+  FA.ncsDe(s).forEach(n=>{const k=UT.dk(n.date);if((d&&k<d)||(h&&k>h)||(e&&n.estado!==({emitida:'ok',pendiente:'pendiente',error:'error'})[e]))return;
+    const det=n.estado==='ok'?`Nota de crédito ${esc(n.fe.letra)} ${FA.num(n.fe)} · CAE ${esc(n.fe.cae)} · de la ${esc(FA.nombre(s.fe))}${n.tipo==='total'?' (anulación)':''}`:n.estado==='error'?esc(n.err||'ARCA rechazó la nota de crédito'):'Nota de crédito pendiente: se emite sola cuando vuelva la conexión con ARCA',
+      st={ok:'emitida',pendiente:'pendiente',error:'error'}[n.estado],acc=n.estado==='ok'?`<button class="btn sec" data-fcv="${s.id}|${n.key}">Ver ticket</button>`:n.tipo==='parcial'?`<button class="btn sec" data-fcn="${s.id}|${n.devId}">Reintentar</button>`:'';
+    o.push({d:n.date,h:`<tr><td>${FA.fechaHora(n.date)}</td><td>N.º ${String(s.id).padStart(6,'0')}<br><span class="mu">Nota de crédito</span></td><td>Efectivo</td><td>${fmt(n.monto)}</td><td>${FA.tagEst[st]}</td><td style="white-space:normal">${det}</td><td>${acc}</td></tr>`})})});return o};
+FA.accionNC=async b=>{if(b.dataset.fcq){const s=db.sales.find(x=>x.id===+b.dataset.fcq);if(!s)return;b.disabled=true;(s.devs||[]).forEach(d=>FA.nuevaNC(s,d));save();for(const d of s.devs||[])await FA.emitirNC(s.id,d.id);return FA.dibujarTabla()}
+  const [id,k]=String(b.dataset.fcn||b.dataset.fcv).split('|'),s=db.sales.find(x=>x.id===+id);if(!s)return;
+  if(b.dataset.fcn){b.disabled=true;const n=(s.ncs||[]).find(x=>x.devId===+k);if(n&&n.estado==='error')n.estado='pendiente';await FA.emitirNC(+id,+k);return FA.dibujarTabla()}
+  const nc=FA.ncsDe(s).find(x=>x.key===k);if(nc)FA.verNC(s,nc)};
+// Campana: notas pendientes o con error.
+{const a0=FA.avisosLista;FA.avisosLista=()=>{const o=a0();if(!FA.ok()||!FA.e||!FA.e.listo)return o;const n=db.sales.reduce((a,s)=>a+FA.ncsDe(s).filter(x=>x.estado==='pendiente').length,0),er=db.sales.reduce((a,s)=>a+FA.ncsDe(s).filter(x=>x.estado==='error').length,0);
+  if(n)o.push({t:'comprobantes',k:'np'+n,cls:'low',txt:`${n} ${n===1?'nota de crédito espera':'notas de crédito esperan'} emitirse (se reintenta sola).`,ir:'cpb'});
+  if(er)o.push({t:'comprobantes',k:'ne'+er,cls:'out',txt:`${er} ${er===1?'nota de crédito con error':'notas de crédito con error'}: revisá el motivo en Comprobantes.`,ir:'cpb'});return o}}
+if(FA.ok()){setInterval(()=>FA.reintentarNC(),6e4);setTimeout(()=>FA.reintentarNC(),9e3)}
 </script>
 <script>
 // ===== Ticket de venta: diseño, logo en blanco y negro y configuración por comercio =====
@@ -3302,13 +3354,13 @@ TK.html=(s,sh,d)=>{const c=TK.cfg(),fis=TK.fiscal(s),f=fis?s.fe:null,e=f&&f.emis
   const vuelto=s.pay==='Efectivo'&&s.rec>0?tkFila('Recibido',fmt(s.rec))+tkFila('Vuelto',fmt(Math.max(0,Math.round((s.rec-s.total)*100)/100))):'';
   const fecha=d.toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
   return `${TK.logoHtml()}<div style="text-align:center"><b style="font-size:15px">${esc(sh.n||'StockProject')}</b>${comercio.filter(Boolean).map(x=>'<br>'+x).join('')}${c.head?'<br>'+tkLineas(c.head):''}</div><hr>`
-  +(fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
+  +(s.nc?(fis?tkTitulo('NOTA DE CRÉDITO '+esc(f.letra||''),'N.º '+esc(fa?FA.num(f):'')+(s.orig&&fa?'<br>Comprobante asociado:<br>'+esc(FA.nombre(s.orig)):'')):tkTitulo('COMPROBANTE DE DEVOLUCIÓN','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0'))):fis?tkTitulo('FACTURA '+esc(nf[0]||''),'N.º '+esc(nf[1]||'')):tkTitulo('COMPROBANTE DE PAGO','No válido como factura<br>Operación N.º '+String(s.id).padStart(6,'0')))+'<hr>'
   +tkFila('Fecha',fecha)+(cli?tkFila('Cliente',cli):'')+(fis&&dc&&fa?'<div style="font-size:11px">'+esc(FA.COND[rc.condIva]||'')+'</div>':'')+'<hr>'
   +s.items.map(TK.item).join('')+'<hr>'
   +(ah>0?tkFila('Subtotal',fmt(sub))+tkFila('Descuento'+(s.disc?' '+s.disc+' %':''),'-'+fmt(ah)):'')
   +(f&&f.iva>0?tkFila('Neto gravado',fmt(f.neto))+tkFila('IVA',fmt(f.iva)):'')
   +`<div class="r tt" style="font-size:18px;font-weight:700;margin:4px 0"><span>TOTAL</span><span>${fmt(s.total)}</span></div><hr>`
-  +tkFila('Pago',esc(s.pay))+vuelto+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
+  +(s.nc?tkFila('Devolución','En efectivo'):tkFila('Pago',esc(s.pay))+vuelto)+(!ah&&s.disc?tkFila('Descuento',s.disc+' %'):'')
   +(fa?FA.transpBloque(s):'')
   +(fis&&fa?FA.pie(s):'')+'<hr>'
   +`<div style="text-align:center">${c.foot?tkLineas(c.foot):'¡Gracias por su compra!'}</div>`+TK.firmaHtml(sh.w)};// ---- Logo: gris -> blanco y negro de alto contraste (umbral o puntos) ----

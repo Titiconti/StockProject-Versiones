@@ -74,6 +74,19 @@ const precio = a => a.db().prods[0].price, editar = (a, v) => { a.w.eval(`pick(d
   editar(o, 1900); assert.strictEqual(precio(o), 1900, 'una baja del dueño se aplica directo');
   assert.strictEqual(o.errs.length, 0, o.errs.join('\n'));
 
+  // Cada camino de baja de quien no aprueba (gerente sin precios.aprobar): masivos, importación, precios por cantidad y promos.
+  const g = pantalla(estado('gerente', [], ['precios.aprobar'])); g.w.eval("db.prods.push({id:db.nid++,name:'Leche',code:'2',price:1000,cost:0,min:0,lots:[{id:db.lid++,n:'',qty:9,exp:''}]})");
+  const id1 = g.db().prods[1].id, pr1 = () => g.db().prods.find(x => x.id === id1);
+  let r = g.w.eval("PM.aplicar(-10,'todos','')"); assert.strictEqual(r.pend, 2, 'precios masivos: las dos bajas quedan pendientes'); assert.strictEqual(pr1().price, 1000);
+  r = g.w.eval("PM.aplicar(10,'todos','')"); assert.strictEqual(r.pend, 0); assert.strictEqual(pr1().price, 1100, 'las subas masivas se aplican');
+  g.w.eval(`MG.aplicar('productos',[{err:[],ref:${id1},v:{name:'Leche',code:'2',price:500,cost:0,min:0,stock:0}}],{modo:'actualizar'})`);
+  assert.strictEqual(pr1().price, 1100, 'importación: la baja no se aplica'); assert(g.db().preciosPend.some(x => x.pid === id1 && x.nuevo === 500 && x.origen === 'importación'));
+  g.w.eval(`pick(db.prods.find(p=>p.id===${id1}))`); g.set('#px_tr', '5=900'); g.click('#fg');
+  assert(!pr1().tramos, 'precio por cantidad más barato: queda pendiente'); assert(g.db().preciosPend.some(x => x.campo === 'tramos' && x.pid === id1));
+  g.w.eval(`PRM.guardar({name:'Pack',price:300,comps:[{id:${id1},q:1}]})`); const pk = g.db().prods.find(x => x.name === 'Pack');
+  g.w.eval(`PRM.guardar({id:${pk.id},name:'Pack',price:200,comps:[{id:${id1},q:1}]})`); assert.strictEqual(g.db().prods.find(x => x.id === pk.id).price, 300, 'promo: la baja queda pendiente');
+  assert.strictEqual(g.errs.length, 0, g.errs.join('\n'));
+
   // ---- 3. Celular: foto, aprobación y rechazo desde el panel (servidor real en 127.0.0.1) ----
   let reloj = Date.now(); const SIM = require('./redis-simulado')({ reloj: () => reloj }), ADMIN = 'a'.repeat(40);
   const srv = crear({ almacen: redis({ url: 'https://redis.prueba', token: 'tok', pedir: SIM.pedir, ahora: () => reloj }), adminToken: ADMIN, ahora: () => reloj, frescuraMs: 720000 });

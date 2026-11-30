@@ -157,6 +157,15 @@ function certDesdeCsr(csrPem, { dias = 365, cuit = '20111111112' } = {}) {
   const ncb = await RI.notaCredito({ id: 1, date: hoyIso, total: 121 }, b.fe); assert(ncb.ok && ncb.fe.tipo === 8 && ncb.fe.letra === 'B'); pd = sim.pedidos.pop();
   assert(/<ar:CbteTipo>8<\/ar:CbteTipo>/.test(pd) && /<ar:ImpNeto>100.00<\/ar:ImpNeto>/.test(pd) && /<ar:AlicIva><ar:Id>5<\/ar:Id>/.test(pd) && /<ar:CbteAsoc><ar:Tipo>6<\/ar:Tipo>/.test(pd));
   const nca = await RI.notaCredito({ id: 2, date: hoyIso, total: 242 }, a.fe); assert(nca.ok && nca.fe.tipo === 3 && nca.fe.letra === 'A' && /<ar:DocTipo>80<\/ar:DocTipo>/.test(sim.pedidos.pop()));
-  console.log('arca.test.js OK');
+  // ---- nota de crédito PARCIAL (devolución de algunos ítems): importe propio, una por devolución, sin duplicar ----
+  { const p1 = await A.notaCredito({ id: 10, date: hoyIso, total: 500, parcial: true, ncKey: 'd1' }, fe), pd1 = sim.pedidos.pop();
+    assert(p1.ok && p1.fe.tipo === 13 && /<ar:ImpTotal>500.00<\/ar:ImpTotal>/.test(pd1) && /<ar:ImpNeto>500.00<\/ar:ImpNeto>/.test(pd1) && /<ar:CbteAsoc><ar:Tipo>11<\/ar:Tipo><ar:PtoVta>3<\/ar:PtoVta><ar:Nro>1<\/ar:Nro>/.test(pd1), 'NC C parcial por el importe devuelto, asociada a la factura');
+    const p2 = await A.notaCredito({ id: 10, date: hoyIso, total: 300, parcial: true, ncKey: 'd2' }, fe); assert(p2.ok && p2.fe.nro === p1.fe.nro + 1 && p2.fe.cae !== p1.fe.cae, 'otra devolución de la misma venta: otra nota, otro número');
+    const antes = sim.pedidos.length, p1b = await A.notaCredito({ id: 10, date: hoyIso, total: 500, parcial: true, ncKey: 'd1' }, fe); assert(p1b.ok && p1b.repetido && p1b.fe.cae === p1.fe.cae && sim.pedidos.length === antes, 'la misma devolución no emite dos notas');
+    assert(/no puede superar/.test((await A.notaCredito({ id: 10, date: hoyIso, total: 99999, parcial: true, ncKey: 'd3' }, fe)).err), 'nunca más que la factura'); }
+  { const pb = await RI.notaCredito({ id: 1, date: hoyIso, total: 60.5, parcial: true, ncKey: 'd1' }, b.fe), pdb = sim.pedidos.pop();
+    assert(pb.ok && pb.fe.tipo === 8 && /<ar:ImpTotal>60.50<\/ar:ImpTotal>/.test(pdb) && /<ar:ImpNeto>50.00<\/ar:ImpNeto>/.test(pdb) && /<ar:ImpIVA>10.50<\/ar:ImpIVA>/.test(pdb) && /<ar:AlicIva><ar:Id>5<\/ar:Id><ar:BaseImp>50.00<\/ar:BaseImp><ar:Importe>10.50<\/ar:Importe>/.test(pdb), 'NC B parcial con el IVA proporcional'); }
+  { const e1 = Object.keys(sim.emitidos).length; sim.caer = 'perderRespuesta'; assert((await A.notaCredito({ id: 15, date: hoyIso, total: 20, parcial: true, ncKey: 'd1' }, rr.fe)).pendiente); sim.caer = null;
+    const rp = await A.notaCredito({ id: 15, date: hoyIso, total: 20, parcial: true, ncKey: 'd1' }, rr.fe); assert(rp.ok && Object.keys(sim.emitidos).length === e1 + 1, 'respuesta perdida en una NC parcial: el reintento recupera la ya emitida'); }  console.log('arca.test.js OK');
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch(e => { console.error(e); process.exit(1); });

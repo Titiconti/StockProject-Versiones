@@ -253,6 +253,19 @@ app.whenReady().then(() => {
     if (r.ok && !r.repetido) usr.audit(quien(), 'arca.facturar', 'venta ' + id + ' ' + r.fe.letra + ' ' + String(r.fe.ptoVta).padStart(4, '0') + '-' + String(r.fe.nro).padStart(8, '0'));
     return r;
   });
+  // Nota de crédito parcial de una devolución en efectivo (solo con permiso de devoluciones): importe = el de la devolución, una sola vez por devolución.
+  ipcMain.handle('arca:nc', async (e, id, devId) => {
+    if (!permite('devoluciones', 'crear')) return { ok: false, err: 'Tu usuario no puede hacer devoluciones' };
+    let venta; try { venta = (JSON.parse(store.snapshot() || '{}').sales || []).find(s => s.id === id); } catch (x) {}
+    const dev = venta && (venta.devs || []).find(d => d.id === devId);
+    if (!venta || venta.void || !venta.fe || !venta.fe.cae) return { ok: false, err: 'La venta no tiene una factura autorizada' };
+    if (!dev || !(dev.monto > 0)) return { ok: false, err: 'No encuentro esa devolución' };
+    const otras = (venta.ncs || []).filter(n => n.devId !== devId).reduce((a, n) => a + (+n.monto || 0), 0);
+    if (otras + dev.monto > venta.total + 0.005) return { ok: false, err: 'Las notas de crédito no pueden superar el total de la venta' };
+    const r = await arca().notaCredito({ id: venta.id, date: dev.date, total: dev.monto, parcial: true, ncKey: 'd' + devId }, venta.fe);
+    if (r.ok && !r.repetido) usr.audit(quien(), 'arca.nota_credito', 'venta ' + id + ' devolución ' + devId + ' NC ' + r.fe.letra + ' ' + String(r.fe.ptoVta).padStart(4, '0') + '-' + String(r.fe.nro).padStart(8, '0'));
+    return r;
+  });
   ipcMain.handle('arca:anular', async (e, id) => {   // anular una venta facturada = emitir la nota de crédito (solo gerente o administrador)
     if (!permite('anulacion', 'crear')) return { ok: false, err: 'Solo un gerente o un administrador puede anular una venta facturada' };
     let venta; try { venta = (JSON.parse(store.snapshot() || '{}').sales || []).find(s => s.id === id); } catch (x) {}

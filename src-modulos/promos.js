@@ -21,7 +21,7 @@ PRM.guardar=({id,name,price,comps})=>{
   const comp=[...m].map(([cid,q])=>({id:cid,q})),cost=Math.round(comp.reduce((a,c)=>a+(db.prods.find(x=>x.id===c.id).cost||0)*c.q,0)*100)/100;
   let p=id!=null?db.prods.find(x=>x.id===id&&x.tipo==='promo'):null;
   if(id!=null&&!p)return{err:'La promo no existe'};
-  if(p)Object.assign(p,{name,price,cost,comp});else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
+  if(p)Object.assign(p,{name,cost,comp},PS.filtrar(p,{price},'programa'));else{p={id:db.nid++,name,code:'',price,cost,min:0,tipo:'promo',cat:'Promos',comp,lots:[]};db.prods.push(p)}
   save();return{ok:true,p}};
 PRM.eliminar=id=>{const p=db.prods.find(x=>x.id===id&&x.tipo==='promo');if(!p)return{err:'La promo no existe'};db.prods=db.prods.filter(x=>x!==p);delete cart[id];delete cartImp[id];save();return{ok:true}};
 PRM.contenido=p=>(p.comp||[]).map(c=>{const x=db.prods.find(y=>y.id===c.id);return PRM.q(x,c.q)+' × '+(x?esc(PRM.nombre(x)):'<i>(eliminado)</i>')}).join(' + ');
