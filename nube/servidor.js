@@ -60,7 +60,7 @@ const normalizarClave = (clave, tipo) => tipo === 'propia' ? clave.trim() : clav
 // almacen: dónde se guardan los datos (por defecto, archivos en dataDir). Todo se lee del almacén en cada pedido, así
 // que pueden correr varias copias a la vez (funciones de Vercel). "recargar" se acepta por compatibilidad y ya no hace
 // falta. frescuraMs: pasado ese tiempo sin noticias del comercio, el panel avisa que los datos pueden no estar al día.
-function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminToken, ahora = () => Date.now(), confiarProxy = false, origenes = ORIGENES } = {}) {
+function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminToken, ahora = () => Date.now(), confiarProxy = false, origenes = ORIGENES, telegram = {} } = {}) {
   if (!almacen && !dataDir) throw new Error('Falta dataDir o almacen');
   if (!almacen) almacen = archivos(dataDir);
   const FRESCURA_MS = frescuraMs;
@@ -411,6 +411,25 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
       .replace(/\b\d{2}-?\d{8}-?\d\b/g, '[cuit]').replace(/[A-Za-z]:\\[^\s'"]*/g, '[ruta]').replace(/(?:^|\s)\/(?:home|Users|var|tmp|etc)\/[^\s'"]*/g, ' [ruta]')
       .replace(/\b[A-Za-z0-9_+\/=\-]{24,}\b/g, '[dato]').replace(/\b\d{7,}\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, max);
   }
+  // Aviso por Telegram (API oficial, sendMessage) cuando entra un incidente NUEVO. Solo si están TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID; si no, no hace nada.
+  // Como mucho 1 aviso por comercio + servicio + tipo cada 30 min (los demás se cuentan y salen como "y N más") y un tope global por hora.
+  // Un fallo de Telegram nunca rompe el guardado; ni el token ni la dirección de la API se escriben en ningún log ni mensaje.
+  // shortcut: el contador de agrupados se lee y se escribe sin bloqueo; dos incidentes en el mismo instante pueden contarse de menos, solo afecta el "y N más".
+  const TG_VENTANA = 30 * 60 * 1000, TG_POR_HORA = telegram.porHora || 20;
+  async function avisarTelegram(c, reg) {
+    const tok = telegram.token || process.env.TELEGRAM_BOT_TOKEN, chat = telegram.chat || process.env.TELEGRAM_CHAT_ID; if (!tok || !chat) return;
+    try {
+      const k = `tg:${c.id}:${reg.servicio}:${reg.tipo}`, t = await almacen.leer(k); let e = {}; try { e = t ? JSON.parse(t) : {}; } catch (x) {}
+      if (e.t && ahora() - e.t < TG_VENTANA) { await almacen.escribir(k, JSON.stringify({ ...e, n: (e.n || 0) + 1 })); return; }
+      if (await sumarIntento('incidente-tg|total', 60 * 60 * 1000) > TG_POR_HORA) return;
+      await almacen.escribir(k, JSON.stringify({ t: ahora(), n: 0 }));   // se marca antes de enviar: si Telegram falla no se reintenta en cadena
+      const hora = new Date(reg.fecha).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' });
+      const texto = [`Incidente en StockProject`, `Comercio: ${sanitizarInc(c.nombre, 60)} (${c.sub})`, `Versión: ${reg.v}`, `Servicio: ${reg.servicio} · Tipo: ${reg.tipo} · Código: ${reg.codigo}`, `Mensaje: ${reg.msg}`, `Hora: ${hora}`,
+        ...(e.n ? [`(y ${e.n} más iguales desde el último aviso)`] : [])].join('\n');
+      const r = await (telegram.fetch || fetch)(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: texto }), signal: AbortSignal.timeout(5000) });
+      if (!r.ok) console.warn('[telegram] respondió ' + r.status);
+    } catch (x) { console.warn('[telegram] no se pudo avisar'); }
+  }
   async function incidente(req, res) {
     if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
     const c = await instalacion(req, res); if (!c) return;
@@ -425,6 +444,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     let idx = []; try { idx = JSON.parse(await almacen.leer('incidentes:indice') || '[]'); } catch (e) {}
     idx.unshift(c.id + ':' + reg.id); await almacen.escribir('incidentes:indice', JSON.stringify(idx.slice(0, INC_INDICE_MAX)));
     console.log(`[incidente] ${c.id} ${reg.servicio}/${reg.tipo}/${reg.codigo} v${reg.v}`);
+    await avisarTelegram(c, reg);
     return json(res, 200, { ok: true });
   }
   async function incidentesAdmin(req, res) {
