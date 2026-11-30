@@ -2,6 +2,7 @@
 
 ## 5.9.0
 - **Ticket más claro:** fácil de leer, una sola plantilla, sin pedir Ingresos Brutos y con impresión directa opcional para ticketeras (ESC/POS).
+- **Precios seguros:** si un empleado baja un precio, espera la aprobación del dueño (desde la PC o el celular); las subas se aplican al momento. Un precio cambiado en el carrito cuenta como descuento con motivo, y todo queda registrado y en Reportes.
 - **Ventas por categoría:** barra con las categorías arriba de los productos, vista agrupada y orden por más vendidos o alfabético.
 - **Recibido en efectivo opcional:** si lo dejás vacío se cobra igual.
 - **Caja:** después de cerrar, el cajero ve si su caja dio bien o con diferencia y puede dejarle una observación al dueño sin cambiar el cierre. El panel del celular muestra la diferencia entre turnos.
@@ -11,7 +12,7 @@
 - **Horarios:** se editan y comparten desde el celular, la hora se carga solo con números y cada empleado ve solo sus horarios.
 - **Configuración más ordenada** y pantalla de Caja sin barra horizontal.
 - **Heladería:** Inventario separa gustos de productos y envases; ya no hay categoría "Tamaños".
-- **Panel del celular:** cobro de deudas de clientes, promos fuera del stock y cambio de dirección del panel.
+- **Panel del celular:** cobro de deudas de clientes y promos fuera del stock.
 - El programa revisa al abrir que Mercado Pago y ARCA estén conectados y avisa si algo falla.
 
 ## 5.8.0
