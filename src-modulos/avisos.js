@@ -14,7 +14,7 @@ AV.aplicarTema=()=>{const t=AV.temaActual(),r=document.documentElement;if(t==='c
 AV.elegirTema=(t,soloLocal)=>{if(!AV.TEMAS[t])return;AV.set(p=>{p.tema=t});try{if(typeof sp!=='undefined'&&sp.tema)sp.tema(t)}catch(e){}
   if(!soloLocal&&typeof AU!=='undefined'&&AU.habilitado&&AU.usuario&&typeof call==='function'){try{Promise.resolve(call('setPrefs',{tema:t==='sistema'?'auto':t})).then(r=>{if(r&&r.ok)AU.usuario.prefs=r.prefs;const s=$('#f_t');if(s)s.value=t==='sistema'?'auto':t}).catch(()=>{})}catch(e){}}};
 AV.set=f=>{const p=AV.prefs();f(p);try{localStorage.setItem(AV.K,JSON.stringify(p))}catch(e){}AV.aplicar();return p};
-AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA'};
+AV.TIPOS={vencidos:'Productos vencidos',porvencer:'Próximos vencimientos (7 días)',stock:'Stock bajo',reponer:'Reposición urgente',caja:'Cajas: diferencias y cajas sin cerrar',conexiones:'Conexiones con Mercado Pago y ARCA',precios:'Cambios y bajas de precio de los empleados'};
 // Estado de las conexiones (lo verifica el proceso principal al abrir el programa y con «Probar conexión»). Solo lo ve quien administra las conexiones.
 const CX={estado:{mp:null,arca:null}};
 AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
@@ -31,6 +31,7 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   (db.cajas||[]).filter(c=>verArqueo&&c.cierre&&(c.observaciones||[]).length&&UT.dk(c.cierre)>=UT.add(UT.hoy(),-14)).forEach(c=>{const u=c.observaciones[c.observaciones.length-1];if(typeof CJ!=='undefined'&&u.uid===CJ.yo().uid&&u.uid)return;o.push({t:'caja',k:'o'+c.id+'-'+c.observaciones.length,cls:'low',txt:`${u.user} dejó una observación sobre su cierre del ${new Date(c.cierre).toLocaleDateString('es-AR')}: «${u.txt}».`,ir:'k'})});
   if(can('usuarios','editar'))['mp','arca'].forEach(s=>{const e=CX.estado[s];if(e&&e.clase&&e.clase!=='ok')o.push({t:'conexiones',k:'cx-'+s+'-'+e.tipo,cls:e.clase==='usuario'&&!/por_vencer/.test(e.tipo)?'out':'low',txt:e.aviso+(e.accion?' '+e.accion:''),ir:'g'})});
   if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
+  if(typeof PS!=='undefined')PS.avisos().forEach(x=>o.push(x));   // precios: pedidos pendientes y cambios de los empleados (solo para quien aprueba)
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
   return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
 // ---------- campana ----------

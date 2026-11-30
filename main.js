@@ -270,7 +270,7 @@ app.whenReady().then(() => {
     let r; try { r = aplicadorPrecios(lista); } catch (x) { r = null; }
     if (!r) return null;
     r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'precio.celular', x.id + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
-    if (r.cambios.length && win && !win.isDestroyed()) win.webContents.send('precios:cambiados', { cambios: r.cambios, rev: r.rev, ajustes: r.ajustes, ajid: r.ajid, preciosCel: r.preciosCel });
+    if (r.resultados.length && r.rev !== undefined && win && !win.isDestroyed()) win.webContents.send('precios:cambiados', { cambios: r.cambios, rev: r.rev, ajustes: r.ajustes, ajid: r.ajid, preciosCel: r.preciosCel, preciosPend: r.preciosPend, preciosLog: r.preciosLog, ppid: r.ppid });
     return r.resultados;
   };
   // Cobros de deudas pedidos desde el celular (misma vía y misma autoridad que los precios): no entran a ninguna caja, solo bajan la deuda del cliente.

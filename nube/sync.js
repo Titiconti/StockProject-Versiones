@@ -9,7 +9,7 @@ const FECHA_DIA = /^\d{4}-\d{2}-\d{2}$/, INST_OK = /^[A-Za-z0-9_-]{8,64}$/;
 const PRECIO_MAX = 1e7, CAMBIO_RATIO = 20, CAMBIOS_GUARDADOS = 30, CAMBIOS_PENDIENTES_MAX = 20;
 // Cobros de deudas pedidos desde el celular: el id lo genera el celular (opId) y repetirlo nunca crea otro cobro. Si la PC no lo toma en 3 días se muestra "vencido".
 const COBRO_MAX = 1e6, COBROS_PENDIENTES_MAX = 20, COBROS_VISIBLES = 40, COBRO_VENCE_DIAS = 3, MEDIOS_COBRO = ['Efectivo', 'Transferencia', 'Otro'], OPID_OK = /^[A-Za-z0-9_-]{16,64}$/;
-const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos'], OBJETOS = ['negocio', 'horarios'];   // los demás son listas
+const OTROS = ['negocio', 'cajas', 'clientes', 'bajas', 'vencimientos', 'baldes', 'horarios', 'promos', 'preciosPend', 'cambiosPrecio'], OBJETOS = ['negocio', 'horarios'];   // los demás son listas
 
 class ErrorHttp extends Error { constructor(estado, mensaje) { super(mensaje); this.estado = estado; } }
 
@@ -58,7 +58,7 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
     const dias = ventanaDias().reverse(), v = await almacen.leerVarios([K.base(c.id), ...dias.map(d => K.vd(c.id, d))]);
     if (!v[0]) return 'null';
     const base = desgz(v[0]), ventas = []; v.slice(1).forEach(t => { if (t) ventas.push(...desgz(t)); });
-    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes, ...(base.horarios ? { horarios: base.horarios } : {}), ...(base.promos ? { promos: base.promos } : {}) });
+    return JSON.stringify({ v: 1, generado: base.generado, negocio: base.negocio, ventas, stock: base.stock.map(({ k, ...p }) => p), cajas: base.cajas, clientes: base.clientes, bajas: base.bajas, vencimientos: base.vencimientos, baldes: base.baldes, ...(base.horarios ? { horarios: base.horarios } : {}), ...(base.promos ? { promos: base.promos } : {}), ...(base.preciosPend ? { preciosPend: base.preciosPend } : {}), ...(base.cambiosPrecio ? { cambiosPrecio: base.cambiosPrecio } : {}) });
   }
 
   // { inst, n, generado, ventas[], stock[], stDel[], otros{} }: cambios desde el último envío confirmado. n es consecutivo por
@@ -90,9 +90,9 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   // la PC tiene que aplicar (una sola lectura); cmdv:<id> = contador que sube con cada alta o confirmación (avisa al panel y a la PC).
   // shortcut: lista y cola se reescriben enteras (sin bloqueo): dos pedidos en el mismo milisegundo podrían pisarse; es una acción humana poco frecuente.
   const leerLista = async id => { const t = await almacen.leer(K.cmds(id)); try { return t ? JSON.parse(t) : []; } catch (e) { return []; } };
-  const publicos = l => l.map(({ id, pid, n, precio, visto, quien, cuando, estado, motivo, resuelto }) => ({ id, pid, n, precio, visto, quien, cuando, estado, motivo: motivo || '', resuelto: resuelto || null }));
+  const publicos = l => l.map(({ id, pid, n, precio, visto, quien, cuando, estado, motivo, resuelto, pend, accion }) => ({ id, pid, n, precio, visto, quien, cuando, estado, motivo: motivo || '', resuelto: resuelto || null, ...(accion ? { pend, accion } : {}) }));
   // La cola de la PC junta los dos tipos de pedido: cambios de precio (sin "tipo") y cobros (tipo 'cobro', con id = opId).
-  const pendPrecios = lista => lista.filter(x => x.estado === 'pendiente').map(({ id, pid, n, precio, visto, quien, cuando }) => ({ id, pid, n, precio, visto, quien, cuando }));
+  const pendPrecios = lista => lista.filter(x => x.estado === 'pendiente').map(({ id, pid, n, precio, visto, quien, cuando, pend, accion }) => ({ id, pid, n, precio, visto, quien, cuando, ...(accion ? { pend, accion } : {}) }));
   async function reescribirCola(c, precios) {
     const cobros = (await cobrosRecientes(c)).filter(x => x.estado === 'pendiente' && !vencido(x)).reverse()
       .map(x => ({ tipo: 'cobro', id: x.opId, opId: x.opId, cid: x.cid, monto: x.monto, medio: x.medio, nota: x.nota, saldoVisto: x.saldoVisto, quien: x.quien, cuando: x.cuando }));
@@ -233,6 +233,18 @@ function crear({ almacen, K, comprimir, descomprimir, ahora }) {
   async function crearCambio(c, b, nuevoId) {
     const num = x => typeof x === 'number' && Number.isFinite(x);
     if (!Number.isSafeInteger(b.pid) || b.pid < 0) throw new ErrorHttp(400, 'Falta el producto');
+    // Aprobar o rechazar una baja pendiente de un empleado: la PC aplica lo que quedó pedido en el local (el celular solo dice cuál y qué hacer).
+    const resuelve = b.pend !== undefined && b.pend !== null;
+    if (resuelve) {
+      if (!Number.isSafeInteger(b.pend) || b.pend < 0) throw new ErrorHttp(400, 'Falta el pedido de precio');
+      if (b.accion !== 'aprobar' && b.accion !== 'rechazar') throw new ErrorHttp(400, 'Falta qué hacer con el pedido');
+      const pend0 = (await leerLista(c.id)).filter(x => x.estado === 'pendiente');
+      if (pend0.some(x => x.pend === b.pend)) throw new ErrorHttp(409, 'Ese pedido ya tiene una respuesta pendiente');
+      if (pend0.length >= CAMBIOS_PENDIENTES_MAX) throw new ErrorHttp(429, 'Hay demasiados cambios pendientes: esperá a que el local los aplique');
+      const prod0 = (await stockDe(c)).find(p => p && p.id === b.pid); if (!prod0) throw new ErrorHttp(404, 'Ese producto no está en los datos del local');
+      const it0 = { id: nuevoId(), pid: b.pid, n: String(prod0.n || '').slice(0, 80), precio: 0, visto: 0, pend: b.pend, accion: b.accion, quien: 'dueño (celular)', cuando: iso(), estado: 'pendiente' };
+      const l0 = await leerLista(c.id); l0.push(it0); await guardarLista(c, l0); return publicos([it0])[0];
+    }
     if (!num(b.precio) || b.precio <= 0) throw new ErrorHttp(400, 'El precio tiene que ser un número mayor que 0');
     if (b.precio > PRECIO_MAX) throw new ErrorHttp(400, 'El precio es demasiado alto');
     if (Math.round(b.precio * 100) / 100 !== b.precio) throw new ErrorHttp(400, 'El precio admite hasta 2 decimales');
