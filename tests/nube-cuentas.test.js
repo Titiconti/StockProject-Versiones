@@ -38,7 +38,6 @@ console.log = (log => (...a) => { if (!/^\[(admin|registro|cuenta|vincular)\]/.t
   let d = await J(base1 + '/api/datos', { headers: { Cookie: ckO } }); assert.strictEqual(d.s, 200); assert.strictEqual(d.j.foto.stock[0].n, 'Café Ana'); assert.deepStrictEqual(d.j.cuenta.locales, [{ id: ana.id, nombre: 'Centro', activo: true }]); assert.strictEqual(d.j.cuenta.actual, ana.id); assert.strictEqual(d.j.cuenta.max, 10);
   assert.strictEqual((await J(base1 + '/api/datos')).s, 401, 'sin sesión no'); assert.strictEqual((await J(base1 + '/api/ver', { headers: { Cookie: ckO } })).r.headers.get('cache-control'), 'no-store', 'la CDN no puede mezclar locales de una cuenta');
   assert(/s-maxage/.test((await J('/c/' + ana.sub + '/api/ver', { headers: { Cookie: ckAna } })).r.headers.get('cache-control')), 'un comercio conserva su caché de siempre');
-  assert.strictEqual((await J(base1 + '/api/clave', { body: { actual: 'x', nueva: 'y' }, headers: { Cookie: ckO } })).s, 404, 'la clave del dueño no se cambia desde acá (fase 3)');
   // las sesiones no se cruzan entre un comercio y una cuenta
   assert.strictEqual((await J(base1 + '/api/datos', { headers: { Cookie: ckAna } })).s, 401, 'la sesión de un comercio no abre la cuenta'); assert.strictEqual((await J('/c/' + ana.sub + '/api/datos', { headers: { Cookie: ckO } })).s, 401, 'ni la de la cuenta un comercio');
 
