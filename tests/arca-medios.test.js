@@ -73,7 +73,7 @@ const assert = require('assert'), { JSDOM, HTML, until, api } = require('./helpe
   A.set('#fc_d', hoy); A.set('#fc_h', ayer); assert(/No hay comprobantes/.test(A.txt('#fc_l')), 'filtro por fecha'); A.set('#fc_d', ''); A.set('#fc_h', '');
 
   // ---- a mano con recordatorio y vencimiento ----
-  venta(741, { pay: 'Tarjeta de débito' }); cobrar(741); const fp = venta$(741).fp; assert.strictEqual(fp.cuando, 'manual'); assert(new Date(fp.limite).getTime() > Date.now() + 36 * 36e5, 'plazo de 2 días');
+  venta(741, { pay: 'Tarjeta de débito' }); cobrar(741); const fp = venta$(741).fp; assert.strictEqual(fp.cuando, 'manual'); assert.strictEqual(fp.limite, ev('FA.finDia(UT.hoy(),2)'), 'plazo de 2 días (sin pasar del fin de mes)');
   venta(742, { pay: 'Tarjeta de crédito' }); cobrar(742); assert.strictEqual(intentos(742), 0, 'a mano: no factura sola');
   assert(jv('FA.avisosLista()').some(a => /esperan su factura/.test(a.txt) && a.cls === 'low'), 'aviso en la campana'); ev('AV.draw()'); A.click('#avb'); assert(/esperan su factura/.test(A.txt('#avp')), 'se ve en la campana');
   venta(743, { pay: 'Tarjeta de crédito', date: new Date(Date.now() - 2 * 864e5).toISOString() }); cobrar(743); assert(ev('FA.vencida(db.sales.find(s=>s.id===743))'), 'vencida: el plazo era el mismo día');
