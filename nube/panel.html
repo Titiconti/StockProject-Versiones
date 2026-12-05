@@ -500,10 +500,11 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     var v = Number(String(texto).trim().replace(',', '.'));
     if (!(v > 0) || !isFinite(v)) { avisoPrecio = 'Escribí un precio mayor que 0.'; return hecho(); }
     if (Math.round(v * 100) / 100 !== v) { avisoPrecio = 'El precio admite hasta 2 decimales.'; return hecho(); }
-    fetch('/api/precio', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: p.id, precio: v, visto: num(p.precio) }) })
+    var clave = 'prec_' + p.id;   // el número del pedido lo genera el celular: reintentar tras un corte no repite el cambio
+    fetch('/api/precio', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ opId: hzOpId(clave), pid: p.id, precio: v, visto: num(p.precio) }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.s === 201) { editando = null; borrador = ''; avisoPrecio = 'Pedido enviado. Queda Pendiente hasta que el local lo aplique (la computadora del negocio tiene que estar prendida).'; if (datos) datos.cambios = lista(datos.cambios).concat([x.j.cambio]); cargar(); }
+        if (x.s === 201 || x.s === 200) { hzOlvidar(clave); editando = null; borrador = ''; avisoPrecio = 'Pedido enviado. Queda Pendiente hasta que el local lo aplique (la computadora del negocio tiene que estar prendida).'; if (datos) datos.cambios = lista(datos.cambios).concat([x.j.cambio]); cargar(); }
         else if (x.s === 401) pedirClave('La sesión se cerró. Ingresá de nuevo.');
         else avisoPrecio = (x.j && x.j.error) || 'No se pudo enviar el pedido. Probá de nuevo.';
         hecho();

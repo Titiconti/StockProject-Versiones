@@ -44,7 +44,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), { 
   const botones = [...w.document.querySelectorAll('#vista button.enlace')].filter(b => b.textContent === 'Cambiar precio'); assert.strictEqual(botones.length, 2, 'Té y Pan (con id y sin pedido pendiente); los gustos no cambian precio');
   botones[0].click(); await tic(); const campo = w.document.querySelector('#vista .edit input'); assert(campo, 'se abre el editor'); campo.value = '130'; campo.dispatchEvent(new w.Event('input', { bubbles: true }));
   [...w.document.querySelectorAll('#vista .edit button')].find(b => b.textContent === 'Guardar').click(); await tic();
-  assert.deepStrictEqual(posts, [{ pid: 2, precio: 130, visto: 100 }], 'manda producto, precio nuevo y el precio que vio');
+  assert(posts.length === 1 && /^[A-Za-z0-9_-]{16,64}$/.test(posts[0].opId), 'el número del pedido lo genera el celular'); assert.deepStrictEqual({ ...posts[0], opId: undefined }, { opId: undefined, pid: 2, precio: 130, visto: 100 }, 'manda producto, precio nuevo y el precio que vio');
   assert(w.document.getElementById('vista').textContent.includes('Pedido enviado'), 'avisa que queda pendiente'); llamadas.datos = 1;   // el pedido hizo una descarga para ver el estado; se vuelve a contar desde acá
 
   // sin cambios: solo versión, cada 2,5 s, y los datos no se vuelven a bajar
