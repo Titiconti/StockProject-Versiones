@@ -124,6 +124,9 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 @media(max-width:560px){.cfg-pane .f2{grid-column:auto}}
 /* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
 #k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
+/* Usuarios: el formulario ocupa todo el ancho y la grilla de permisos entra completa, sin barra horizontal */
+#uadm{grid-template-columns:minmax(0,1fr)}#uadm .card{max-width:none}#uadm .wrap{overflow-x:visible}
+#n_m{width:100%;table-layout:auto}#n_m th,#n_m td{white-space:normal;text-align:center;padding:8px 6px;font-size:13px}#n_m th:first-child,#n_m td:first-child{text-align:left}#n_m td[colspan]{text-align:left}
 #k th,#k td{white-space:normal;overflow-wrap:normal;padding:9px 5px;font-size:12.5px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap}#k td:last-child{overflow-wrap:anywhere;min-width:150px}
 /* Ticket (solo la tarjeta de Configuración): vista previa con filas izquierda/derecha como el ticket impreso, y la fila del logo */
 #tk_prev .r{display:flex;justify-content:space-between;gap:8px}#tk_prev hr{border:0;border-top:1px dashed #000;margin:6px 0}
