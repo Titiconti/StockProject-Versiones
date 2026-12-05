@@ -628,7 +628,18 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (!ids.length) return [];
     const ls = await almacen.leerVarios(ids.map(K.loc)); return ids.map((id, i) => ({ id, l: jsonDe(ls[i]) })).filter(x => x.l && x.l.cuenta === cu.id).map(x => ({ id: x.id, nombre: x.l.nombre }));
   }
-  async function tomarLugar(cuenta, valor) { for (const n of SLOTS) if (await almacen.crearSiNo(K.slot(cuenta, n), valor)) return n; return 0; }
+  // Un lugar se reserva 5 min mientras se completa la unión (si el proceso muere, se libera solo) y al confirmarlo se escribe el comercio, sin vencimiento.
+  // shortcut: en el almacén de archivos no hay vencimiento automático, así que una reserva vencida se libera al buscar lugar; dos que lo hagan a la vez podrían pisarse (casi imposible).
+  const RESERVA_MS = 5 * 60 * 1000;
+  async function tomarLugar(cuenta) {
+    const valor = 'reservado:' + (ahora() + RESERVA_MS);
+    for (const n of SLOTS) {
+      if (await almacen.crearSiNo(K.slot(cuenta, n), valor, RESERVA_MS)) return n;
+      const m = /^reservado:(\d+)$/.exec((await almacen.leer(K.slot(cuenta, n))) || '');
+      if (m && +m[1] <= ahora()) { await almacen.borrar(K.slot(cuenta, n)); if (await almacen.crearSiNo(K.slot(cuenta, n), valor, RESERVA_MS)) return n; }
+    }
+    return 0;
+  }
   async function soltarLugar(cuenta, n, id) { if (n && (await almacen.leer(K.slot(cuenta, n))) === id) await almacen.borrar(K.slot(cuenta, n)); }
   async function avisarCuenta(cuenta, texto) { const l = jsonDe(await almacen.leer(K.avisos(cuenta))) || []; l.unshift({ fecha: iso(), texto }); await almacen.escribir(K.avisos(cuenta), JSON.stringify(l.slice(0, 10))); }
   const urlCuenta = (req, sub) => (baseDe(req) || '') + '/cuenta/' + sub;
@@ -674,6 +685,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     const cu = await cuentaPorId(v.cuenta); if (!cu) throw malo();
     const local = nombreLocal(b.local, c ? c.nombre : '');
     if (!local) throw new ErrorHttp(400, 'Escribí el nombre del local');
+    if ((await localesDe(cu)).length >= MAX_LOCALES) throw new ErrorHttp(409, 'La cuenta ya tiene ' + MAX_LOCALES + ' locales');   // antes de contar altas: una cuenta llena no gasta el cupo de nadie
     if (!c) {   // comercio nuevo: cuenta contra los mismos topes de altas que /registro
       if (await sumarIntento('registro|' + ip, REG_IP_VENTANA) > REG_IP_MAX) return json(res, 429, { error: 'Se crearon demasiados paneles desde esta conexión. Probá en una hora.' });
       if (await sumarIntento('registro|total', DIA) > REG_DIA_MAX) return json(res, 503, { error: 'Hoy no se pueden crear más paneles. Probá mañana.' });
@@ -681,7 +693,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (!(await almacen.crearSiNo(K.vincUso(h), '1', 24 * 3600 * 1000))) throw malo();   // un solo uso, aunque lleguen dos pedidos a la vez
     let lugar = 0, nuevo = null, unido = false, ok = false;
     try {
-      lugar = await tomarLugar(cu.id, 'reservado'); if (!lugar) throw new ErrorHttp(409, 'La cuenta ya tiene ' + MAX_LOCALES + ' locales');
+      lugar = await tomarLugar(cu.id); if (!lugar) throw new ErrorHttp(409, 'La cuenta ya tiene ' + MAX_LOCALES + ' locales');
       if (!c) {
         nuevo = await alta(local, subsPara(local), 'vincular'); if (!nuevo) throw new ErrorHttp(409, 'No se encontró una dirección libre para ese nombre');
         c = await porId(nuevo.id);

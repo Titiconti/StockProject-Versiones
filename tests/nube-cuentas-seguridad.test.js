@@ -5,9 +5,9 @@ const err0 = console.error; console.error = (...a) => { if (!/^\[error\]/.test(S
 console.log = (log => (...a) => { if (!/^\[(admin|registro|cuenta|vincular)\]/.test(String(a[0]))) log(...a); })(console.log);
 (async () => {
   const sec = n => !process.env.SEC || process.env.SEC.split(',').includes(String(n));   // SEC=2,3 corre solo esas secciones
-  let reloj = Date.parse('2026-11-30T12:00:00Z'), falla = null; const SIM = require('./redis-simulado')({ reloj: () => reloj }), ADMIN = 'a'.repeat(40);
+  let reloj = Date.parse('2026-11-30T12:00:00Z'), falla = null; const reservas = []; const SIM = require('./redis-simulado')({ reloj: () => reloj }), ADMIN = 'a'.repeat(40);
   const pedir = async (u, o) => { await new Promise(r => setImmediate(r));   // cede el turno en cada comando de la base: los pedidos en paralelo se mezclan como en producción
-    if (falla && String(o.body).includes(falla)) { falla = null; throw new TypeError('fetch failed'); } return SIM.pedir(u, o); };
+    const cuerpo = String(o.body); if (falla && (typeof falla === 'function' ? falla(cuerpo) : cuerpo.includes(falla))) { falla = null; throw new TypeError('fetch failed'); } reservas.push(...(cuerpo.includes('reservado:') ? [cuerpo] : [])); return SIM.pedir(u, o); };
   const srv = crear({ almacen: redis({ url: 'https://redis.prueba', token: 'tok', pedir, ahora: () => reloj }), adminToken: ADMIN, ahora: () => reloj, confiarProxy: true, frescuraMs: 720000 });
   const base = 'http://127.0.0.1:' + await srv.listen(0, '127.0.0.1');
   let ipN = 0; const ip = () => '10.1.' + Math.floor(++ipN / 250) + '.' + (ipN % 250 + 1);
@@ -75,11 +75,27 @@ console.log = (log => (...a) => { if (!/^\[(admin|registro|cuenta|vincular)\]/.t
   if (sec(5)) {
   // 5) si algo falla después de usar el código, no queda nada a medias y el código sigue sirviendo
   const F = await nuevaCuenta('Libreria Fede'), z = await reg('Libreria Sur'), kz = await codigo(F);
-  falla = 'slot:'; const roto = await J('/vincular', { body: { codigo: kz, local: 'Sur' }, headers: aut(z) }); assert(roto.s >= 500 || roto.s === 409, 'falló: ' + roto.s);
+  falla = b => /"sp:loc:/.test(b) && /NX/.test(b); const roto = await J('/vincular', { body: { codigo: kz, local: 'Sur' }, headers: aut(z) }); assert(roto.s >= 500 || roto.s === 409, 'falló: ' + roto.s);   // falla justo al marcar la pertenencia, con el lugar ya reservado
+  assert(![...SIM.R.entries()].some(([k, v]) => k.startsWith('sp:slot:' + F.cta.id + ':') && /^reservado/.test(v)), 'el lugar reservado se libera si la unión falla');
   assert((await locales(F)).every(l => l.id !== z.id), 'no quedó unido a medias'); assert(!(await adm()).find(c => c.id === z.id).cuenta);
   assert.strictEqual((await J('/vincular', { body: { codigo: kz, local: 'Sur' }, headers: aut(z) })).s, 200, 'el mismo código se puede reintentar');
   const w = await reg('Libreria Este'), kw = await codigo(F); falla = 'cuenta:'; const roto2 = await J('/cuenta-instalacion', { body: {}, headers: aut(w) }); falla = null; assert(roto2.s >= 500 || roto2.s === 409);
   assert.strictEqual((await J('/cuenta-instalacion', { body: {}, headers: aut(w) })).s, 201, 'convertir falló a medias: se puede reintentar sin quedar bloqueado');
+  }
+  if (sec(6)) {
+  // 6) el lugar reservado dura poco (si el proceso muere se libera solo) y una cuenta llena no gasta el cupo de altas de nadie
+  const G = await nuevaCuenta('Optica Gaby'), g1 = await reg('Optica Centro'), kg = await codigo(G); reservas.length = 0;
+  assert.strictEqual((await J('/vincular', { body: { codigo: kg, local: 'Centro 2' }, headers: aut(g1) })).s, 200);
+  assert(reservas.length >= 1 && reservas.every(r => /"PX"/.test(r) && /"NX"/.test(r)), 'toda reserva se escribe con vencimiento: ' + reservas); assert(![...SIM.vence.keys()].some(k => k.startsWith('sp:slot:' + G.cta.id + ':')), 'confirmada la unión, el lugar queda sin vencimiento');
+  const lugares = () => [...SIM.R.entries()].filter(([k]) => k.startsWith('sp:slot:' + G.cta.id + ':')).length;
+  for (let n = 3; n <= 10; n++) SIM.R.set('sp:slot:' + G.cta.id + ':' + n, 'reservado:' + (reloj - 1));   // reservas de procesos que murieron (en el almacén de archivos no vencen solas)
+  const g2 = await reg('Optica Norte'); assert.strictEqual((await J('/vincular', { body: { codigo: await codigo(G), local: 'Norte' }, headers: aut(g2) })).s, 200, 'una reserva vencida se reutiliza'); assert((await locales(G)).length === 3);
+  for (let n = 4; n <= 10; n++) SIM.R.set('sp:slot:' + G.cta.id + ':' + n, 'reservado:' + (reloj + 60000));   // reservas todavía vigentes
+  const g3 = await reg('Optica Sur'); assert.strictEqual((await J('/vincular', { body: { codigo: await codigo(G, true), local: 'Sur' }, headers: aut(g3) })).s, 409, 'una reserva vigente ocupa el lugar'); assert((await locales(G)).length === 3);
+  for (let n = 4; n <= 10; n++) SIM.R.delete('sp:slot:' + G.cta.id + ':' + n);
+  const H = await nuevaCuenta('Optica Hugo'), kh = await codigo(H); while ((await locales(H)).length < 10) assert.strictEqual((await J('/vincular', { body: { codigo: await codigo(H, true), local: 'H' + ipN } })).s, 201);
+  const fijo = { 'X-Forwarded-For': '9.9.9.9' }; for (let i = 0; i < 5; i++) assert.strictEqual((await J('/vincular', { body: { codigo: kh, local: 'Once' }, headers: fijo })).s, 409, 'cuenta llena');
+  for (let i = 0; i < 3; i++) assert.strictEqual((await J('/registro', { body: { nombre: 'Comercio ' + i }, headers: fijo })).s, 201, 'los intentos contra una cuenta llena no gastaron el cupo de altas de esa conexión');
   }
   console.log('nube-cuentas-seguridad OK'); srv.close && srv.close(); setTimeout(() => process.exit(0), 50);
 })().catch(e => { console.error(e); process.exit(1); });
