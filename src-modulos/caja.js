@@ -87,7 +87,7 @@ CJ.puedeVender=()=>!CJ.exige()||!!CJ.abierta();
 
 // ---------- Interfaz ----------
 $('#v').insertAdjacentHTML('afterbegin',`<div class="card" id="cjbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px"></div>`);
-CJ.ov=(html)=>{CJ.close();document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="cjov" role="dialog" aria-modal="true"><div class="card">${html}</div></div>`);const o=$('#cjov');o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();CJ.close()}});const f=o.querySelector('input');if(f){f.focus();CJ.refocus(f)}return o};
+CJ.ov=(html)=>{CJ.close();document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="cjov" role="dialog" aria-modal="true"><div class="card" style="position:relative"><button type="button" class="btn sec" data-cjx="1" aria-label="Cerrar" title="Cerrar (Esc)" style="position:absolute;top:10px;right:10px;width:34px;height:34px;padding:0;line-height:1;font-size:20px">×</button>${html}</div></div>`);const o=$('#cjov');o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();CJ.close()}});const f=o.querySelector('input');if(f){f.focus();CJ.refocus(f)}else{o.setAttribute('tabindex','-1');o.focus()}return o};
 CJ.refocus=f=>{const d=()=>{if(f.isConnected&&document.activeElement!==f)f.focus()};setTimeout(d,150);setTimeout(d,600);window.addEventListener('focus',d,{once:true})};
 CJ.close=()=>{const o=$('#cjov');if(o)o.remove()};
 CJ.drawBar=()=>{const b=$('#cjbar');if(!b||$('#v').classList.contains('hide'))return;const c=CJ.abierta();

@@ -33,7 +33,10 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
   if(typeof PS!=='undefined')PS.avisos().forEach(x=>o.push(x));   // precios: pedidos pendientes y cambios de los empleados (solo para quien aprueba)
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
-  return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
+  return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:AV.esVisto(P,x)}))};
+// Un aviso es "visto" por su propia clave tipo|clave (antes había un solo lugar por tipo y marcar uno desmarcaba al anterior del mismo tipo, p. ej. dos cajas). Se sigue leyendo el formato viejo visto[tipo]=clave.
+AV.esVisto=(P,x)=>P.visto[x.t]===x.k||P.visto[x.t+'|'+x.k]===1;
+AV.marcarVisto=par=>{const i=par.indexOf('|'),t=par.slice(0,i),k=par.slice(i+1);AV.set(p=>{p.visto[t+'|'+k]=1;const ks=Object.keys(p.visto);if(ks.length>300)ks.slice(0,ks.length-300).forEach(z=>delete p.visto[z])})};
 // ---------- campana ----------
 $('#ses').insertAdjacentHTML('beforebegin','<span id="avw" style="position:relative"><button class="btn sec" id="avb" title="Avisos" aria-haspopup="true" style="padding:6px 11px">🔔<b id="avn" class="hide"></b></button><span id="guard" class="mu hide" style="font-size:12px;margin-left:6px" aria-live="polite">Guardando…</span><div id="avp" class="hide" role="dialog" aria-label="Avisos"></div></span>');
 AV.draw=()=>{const L=AV.lista(),nuevos=L.filter(x=>!x.visto),n=$('#avn');n.textContent=nuevos.length;n.classList.toggle('hide',!nuevos.length);
@@ -43,7 +46,7 @@ AV.draw=()=>{const L=AV.lista(),nuevos=L.filter(x=>!x.visto),n=$('#avn');n.textC
 $('#avb').onclick=e=>{e.stopPropagation();$('#avp').classList.toggle('hide');AV.draw()};
 document.addEventListener('click',e=>{if(e.target.isConnected&&!e.target.closest('#avw'))$('#avp').classList.add('hide')});   // un botón que se redibujó dentro del panel ya no está en la página: no cuenta como clic afuera
 $('#avp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.avok){const[t,k]=b.dataset.avok.split('|');AV.set(p=>{p.visto[t]=k});AV.draw()}
+  if(b.dataset.avok){AV.marcarVisto(b.dataset.avok);AV.draw()}
   else if(b.dataset.avir){$('#avp').classList.add('hide');const t=b.dataset.avir,nb=$(`nav button[data-t="${t}"]`);if(nb)nb.click()}
   else if(b.id==='av_tu'){$('#avp').classList.add('hide');AV.tutorial()}});
 $('#avp').addEventListener('change',e=>{const c=e.target;if(c.dataset.avt)AV.set(p=>{p.avisos[c.dataset.avt]=c.checked});else if(c.id==='av_at')AV.set(p=>{p.atajos=c.checked});else if(c.id==='av_an')AV.set(p=>{p.anim=c.checked});else if(c.id==='av_tm')AV.elegirTema(c.value);AV.draw()});
