@@ -106,7 +106,7 @@ details.card>summary{font-weight:700;cursor:pointer;padding:2px 0;list-style:non
 <div class="card"><h3 id="ft">Agregar producto o stock</h3>
 <div class="form"><div style="position:relative"><label>Nombre</label><input id="fn" autocomplete="off" placeholder="Escribí para buscar o crear"><div id="sg" class="sug hide"></div></div><div><label>Código</label><input id="fc"></div><div><label>Precio de venta (ARS)</label><input id="fp" type="number" min="0" step="0.01"></div><div class="x-costo"><label>Costo (ARS)</label><input id="fk" type="number" min="0" step="0.01"></div><div><label>Stock mínimo</label><input id="fm" type="number" min="0"></div>
 <div class="nw"><label>Cantidad a ingresar</label><input id="fs" type="number" min="0" step="any"></div><div class="nw vto"><label>N.º de lote (opcional)</label><input id="fl"></div><div class="nw vto"><label>Vencimiento (opcional)</label><input id="fv" type="date"></div>
-<div style="display:flex;gap:6px"><button class="btn" id="fg">Guardar</button><button class="btn sec" id="fx">Limpiar</button></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1"><button class="btn" id="fg">Guardar</button><button class="btn sec" id="fx">Limpiar</button></div></div>
 <p class='mu' style='margin:0'><b>Carga con lector:</b> escaneá el código de barras y se completa el campo Código (si el producto ya existe, se abre para sumarle stock). Después escribí nombre, precio y costo: con <b>Enter</b> pasás al campo siguiente y en el último se guarda (o <b>Ctrl+Enter</b> para guardar ya). Al guardar, queda listo para escanear el próximo.</p><p id='flast' class='mu' style='margin:6px 0 0'></p></div></section>
 <section id="i" class="hide"><div class="card" id="inv_c"><div class="lh"><h3 id="inv_t">Inventario</h3><select id="ivf" class="srch hide" aria-label="Filtrar productos"><option value="">Todos</option><option value="p">Con problemas (sin stock, bajo o por vencer)</option></select><input id="iq" class="srch" placeholder="Buscar producto o código" autocomplete="off"></div><div class="wrap"><table><thead><tr><th>Producto</th><th>Código</th><th class="x-costo">Costo</th><th>Precio</th><th class="x-margen">Margen</th><th>Stock</th><th class="vto">Próx. vto.</th><th>Estado</th><th></th></tr></thead><tbody id="inv"></tbody></table></div></div>
 <div class="card hide" id="lots"><h3 id="lt"></h3><p class="mu" style="margin-top:0">Se vende primero el lote que vence antes. Los lotes vencidos no se venden.</p>
@@ -117,7 +117,7 @@ details.card>summary{font-weight:700;cursor:pointer;padding:2px 0;list-style:non
 <section id="c" class="hide">
 <div class="card"><h3 id="cft">Nuevo cliente</h3>
 <div class="form"><div><label>Nombre</label><input id="cn"></div><div><label>Teléfono</label><input id="cp"></div><div><label>Descuento (%)</label><input id="cd" type="number" min="0" max="100" step="0.5"></div><div><label>Notas</label><input id="cx"></div><div><label>CUIT o DNI (para facturar)</label><input id="cdoc" inputmode="numeric" maxlength="11" autocomplete="off"></div><div><label>Condición frente al IVA</label><select id="civa"><option value="">Consumidor final</option><option value="1">Responsable inscripto</option><option value="6">Monotributo</option><option value="4">Exento</option></select></div><div><label class="opt"><input type="checkbox" id="cfa"> Facturarle siempre</label></div>
-<div style="display:flex;gap:6px"><button class="btn" id="cg">Guardar</button><button class="btn sec" id="cq">Limpiar</button></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1"><button class="btn" id="cg">Guardar</button><button class="btn sec" id="cq">Limpiar</button></div></div>
 <p class="mu" style="margin:0">El descuento se aplica solo en Ventas al elegir al cliente. Las ventas en cuenta corriente suman a su deuda.</p></div>
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Clientes</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><input id="cbus" class="srch" placeholder="Buscar cliente" autocomplete="off"><button class="btn sec" id="pdfc">Exportar PDF</button></span></div><p id="clsum" style="margin:8px 0"></p><div class="wrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Descuento</th><th>Compras</th><th class="x-rent">Rentabilidad</th><th>Deuda</th><th></th></tr></thead><tbody id="cli"></tbody></table></div></div>
 <div class="card hide" id="cdet"><div class="lh"><h3 id="cdt"></h3><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec" id="cdo" title="Volver a la lista para elegir otro cliente">Cambiar de cliente</button><button class="btn sec" id="cdmin">Minimizar</button><button class="btn sec" id="cdc" title="Cerrar la cuenta">Cerrar ✕</button></span></div><p id="cds" class="mu" style="margin-top:0"></p><div id="cres"></div>
@@ -1593,7 +1593,7 @@ PX.variante=pa=>{const H=PX.hijos(pa);PX.ov(`<h3>${esc(pa.name)}</h3><div class=
   $('#pxm').onclick=e=>{const b=e.target.closest('[data-pv]');if(b){PX.cerrar();add(+b.dataset.pv)}};const f=$('#pxm [data-pv]:not([disabled])');if(f)f.focus()};
 $('#i').insertAdjacentHTML('beforeend',`<div class="card hide" id="pxv"><div class="lh"><h3 id="pxvt"></h3><button class="btn sec" id="pxvc">Cerrar</button></div><div class="wrap"><table><thead><tr><th>Variante</th><th>Código</th><th class="n">Precio</th><th class="n">Stock</th><th></th></tr></thead><tbody id="pxvl"></tbody></table></div>
 <h3 style="font-size:14px;margin-top:12px">Crear combinaciones</h3><p class="mu" style="margin-top:0">Escribí los valores separados por coma. Se crean solo las combinaciones que faltan; cada una tiene su propio código y stock.</p><div class="form" id="pxva"></div><button class="btn" id="pxvg">Crear variantes</button></div>
-<div class="card"><h3>Consultar garantía</h3><div class="form"><div><label>N.º de serie</label><input id="pxg" placeholder="Escaneá o escribí el número"></div><div><button class="btn sec" id="pxgb">Consultar</button></div></div><div id="pxgr"></div></div>`);
+<div class="card" id="pxgc"><h3>Consultar garantía</h3><div class="form"><div><label>N.º de serie</label><input id="pxg" placeholder="Escaneá o escribí el número"></div><div><button class="btn sec" id="pxgb">Consultar</button></div></div><div id="pxgr"></div></div>`);
 let pxPadre=null;
 PX.drawVar=()=>{const pa=db.prods.find(x=>x.id===pxPadre);$('#pxv').classList.toggle('hide',!pa);if(!pa)return;$('#pxvt').textContent='Variantes de '+pa.name;
   $('#pxvl').innerHTML=PX.hijos(pa).map(h=>`<tr><td>${esc(Object.entries(h.attrs||{}).map(([k,v])=>k+': '+v).join(' · '))}</td><td>${esc(h.code||'-')}</td><td class="n">${fmt(h.price)}</td><td class="n">${tot(h)}</td><td><button class="btn sec" data-vl="${h.id}">Lotes</button> <button class="btn sec" data-ve="${h.id}">Editar</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">Sin variantes todavía.</td></tr>';
@@ -1613,7 +1613,7 @@ PX.garantia=n=>{const k=String(n||'').trim().toUpperCase();if(!k)return null;for
 $('#pxgb').onclick=()=>{const r=PX.garantia($('#pxg').value),o=$('#pxgr');if(!r){const p=db.prods.find(p=>esSerie(p)&&p.lots.some(l=>String(l.n).toUpperCase()===$('#pxg').value.trim().toUpperCase()));o.innerHTML=`<p class="mu">${p?'Ese número está en stock (todavía no se vendió): '+esc(p.name):'No se encontró una venta con ese número de serie.'}</p>`;return}
   const{s,i}=r,vig=i.garantiaHasta&&i.garantiaHasta>=T();o.innerHTML=`<div class="tip"><b>${esc(i.name)}</b> · N.º ${esc($('#pxg').value.trim())}<br>Vendido el ${new Date(s.date).toLocaleDateString('es-AR')} · venta N.º ${String(s.id).padStart(6,'0')}${s.cname?' · '+esc(s.cname):''}${s.void?' · <b>venta anulada</b>':''}<br>${i.garantiaHasta?`Garantía hasta ${fD(i.garantiaHasta)} <span class="tag ${vig?'':'out'}">${vig?'Vigente':'Vencida'}</span>`:'Sin garantía registrada'}</div>`};
 $('#pxg').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#pxgb').click()}};
-MODS.push(()=>{PX.vis();PX.drawVar();document.body.classList.toggle('sin-vto',!PX.on('vencimientos'))});   // rubro sin vencimientos: se oculta la interfaz de lotes/vencimientos (los datos quedan)
+MODS.push(()=>{PX.vis();PX.drawVar();$('#pxgc').classList.toggle('hide',!(PX.on('garantias')||PX.on('series')));document.body.classList.toggle('sin-vto',!PX.on('vencimientos'))});   // rubro sin vencimientos: se oculta la interfaz de lotes/vencimientos (los datos quedan)
 </script>
 <script>
 // ===== Entrevista por rubro (v3.1.0): perfiles + catálogo de preguntas → capacidades reales del sistema =====
@@ -1903,7 +1903,7 @@ CJ.puedeVender=()=>!CJ.exige()||!!CJ.abierta();
 
 // ---------- Interfaz ----------
 $('#v').insertAdjacentHTML('afterbegin',`<div class="card" id="cjbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px"></div>`);
-CJ.ov=(html)=>{CJ.close();document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="cjov" role="dialog" aria-modal="true"><div class="card">${html}</div></div>`);const o=$('#cjov');o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();CJ.close()}});const f=o.querySelector('input');if(f){f.focus();CJ.refocus(f)}return o};
+CJ.ov=(html)=>{CJ.close();document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="cjov" role="dialog" aria-modal="true"><div class="card" style="position:relative"><button type="button" class="btn sec" data-cjx="1" aria-label="Cerrar" title="Cerrar (Esc)" style="position:absolute;top:10px;right:10px;width:34px;height:34px;padding:0;line-height:1;font-size:20px">×</button>${html}</div></div>`);const o=$('#cjov');o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();CJ.close()}});const f=o.querySelector('input');if(f){f.focus();CJ.refocus(f)}else{o.setAttribute('tabindex','-1');o.focus()}return o};
 CJ.refocus=f=>{const d=()=>{if(f.isConnected&&document.activeElement!==f)f.focus()};setTimeout(d,150);setTimeout(d,600);window.addEventListener('focus',d,{once:true})};
 CJ.close=()=>{const o=$('#cjov');if(o)o.remove()};
 CJ.drawBar=()=>{const b=$('#cjbar');if(!b||$('#v').classList.contains('hide'))return;const c=CJ.abierta();
@@ -2848,7 +2848,10 @@ AV.lista=()=>{const P=AV.prefs(),o=[],hoy=T(),en7=plus(7);
   if(typeof FA!=='undefined'&&FA.avisosLista)FA.avisosLista().forEach(x=>o.push(x));
   if(typeof PS!=='undefined')PS.avisos().forEach(x=>o.push(x));   // precios: pedidos pendientes y cambios de los empleados (solo para quien aprueba)
   const K=db.cfg.caps||{};   // alertas que el negocio desactivó en la entrevista por rubro
-  return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:P.visto[x.t]===x.k}))};
+  return o.filter(x=>P.avisos[x.t]!==false&&!(x.t==='stock'&&K.alertaStock===false)&&!(x.t==='porvencer'&&K.alertaVto===false)).map(x=>({...x,visto:AV.esVisto(P,x)}))};
+// Un aviso es "visto" por su propia clave tipo|clave (antes había un solo lugar por tipo y marcar uno desmarcaba al anterior del mismo tipo, p. ej. dos cajas). Se sigue leyendo el formato viejo visto[tipo]=clave.
+AV.esVisto=(P,x)=>P.visto[x.t]===x.k||P.visto[x.t+'|'+x.k]===1;
+AV.marcarVisto=par=>{const i=par.indexOf('|'),t=par.slice(0,i),k=par.slice(i+1);AV.set(p=>{p.visto[t+'|'+k]=1;const ks=Object.keys(p.visto);if(ks.length>300)ks.slice(0,ks.length-300).forEach(z=>delete p.visto[z])})};
 // ---------- campana ----------
 $('#ses').insertAdjacentHTML('beforebegin','<span id="avw" style="position:relative"><button class="btn sec" id="avb" title="Avisos" aria-haspopup="true" style="padding:6px 11px">🔔<b id="avn" class="hide"></b></button><span id="guard" class="mu hide" style="font-size:12px;margin-left:6px" aria-live="polite">Guardando…</span><div id="avp" class="hide" role="dialog" aria-label="Avisos"></div></span>');
 AV.draw=()=>{const L=AV.lista(),nuevos=L.filter(x=>!x.visto),n=$('#avn');n.textContent=nuevos.length;n.classList.toggle('hide',!nuevos.length);
@@ -2858,7 +2861,7 @@ AV.draw=()=>{const L=AV.lista(),nuevos=L.filter(x=>!x.visto),n=$('#avn');n.textC
 $('#avb').onclick=e=>{e.stopPropagation();$('#avp').classList.toggle('hide');AV.draw()};
 document.addEventListener('click',e=>{if(e.target.isConnected&&!e.target.closest('#avw'))$('#avp').classList.add('hide')});   // un botón que se redibujó dentro del panel ya no está en la página: no cuenta como clic afuera
 $('#avp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.avok){const[t,k]=b.dataset.avok.split('|');AV.set(p=>{p.visto[t]=k});AV.draw()}
+  if(b.dataset.avok){AV.marcarVisto(b.dataset.avok);AV.draw()}
   else if(b.dataset.avir){$('#avp').classList.add('hide');const t=b.dataset.avir,nb=$(`nav button[data-t="${t}"]`);if(nb)nb.click()}
   else if(b.id==='av_tu'){$('#avp').classList.add('hide');AV.tutorial()}});
 $('#avp').addEventListener('change',e=>{const c=e.target;if(c.dataset.avt)AV.set(p=>{p.avisos[c.dataset.avt]=c.checked});else if(c.id==='av_at')AV.set(p=>{p.atajos=c.checked});else if(c.id==='av_an')AV.set(p=>{p.anim=c.checked});else if(c.id==='av_tm')AV.elegirTema(c.value);AV.draw()});
@@ -3624,6 +3627,9 @@ html.anim #pht{animation:tmIn .3s var(--ease)}html.anim #cart .row{animation:tmI
 @media(max-width:560px){.cfg-pane .f2{grid-column:auto}}
 /* Caja (historial): la tabla se adapta al ancho, sin barra horizontal */
 #k .card{max-width:none}#k .wrap{overflow-x:visible}#k table{table-layout:auto;width:100%}
+/* Usuarios: el formulario ocupa todo el ancho y la grilla de permisos entra completa, sin barra horizontal */
+#uadm{grid-template-columns:minmax(0,1fr)}#uadm .card{max-width:none}#uadm .wrap{overflow-x:visible}
+#n_m{width:100%;table-layout:auto}#n_m th,#n_m td{white-space:normal;text-align:center;padding:8px 6px;font-size:13px}#n_m th:first-child,#n_m td:first-child{text-align:left}#n_m td[colspan]{text-align:left}
 #k th,#k td{white-space:normal;overflow-wrap:normal;padding:9px 5px;font-size:12.5px;vertical-align:top}#k td.n,#k th.n{white-space:nowrap}#k td:last-child{overflow-wrap:anywhere;min-width:150px}
 /* Ticket (solo la tarjeta de Configuración): vista previa con filas izquierda/derecha como el ticket impreso, y la fila del logo */
 #tk_prev .r{display:flex;justify-content:space-between;gap:8px}#tk_prev hr{border:0;border-top:1px dashed #000;margin:6px 0}

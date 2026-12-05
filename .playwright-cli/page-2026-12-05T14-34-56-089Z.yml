@@ -1,0 +1,264 @@
+- generic [active] [ref=f3e1]:
+  - banner [ref=f3e2]:
+    - generic [ref=f3e3]:
+      - link "Ir al contenido" [ref=f3e4] [cursor=pointer]:
+        - /url: "#top"
+      - link "StockProject, inicio" [ref=f3e5] [cursor=pointer]:
+        - /url: "#top"
+        - generic [ref=f3e11]: StockProject
+      - button "Menú" [ref=f3e12] [cursor=pointer]
+  - main [ref=f3e15]:
+    - region "Ventas, caja y stock para tu comercio" [ref=f3e16]:
+      - generic [ref=f3e17]:
+        - paragraph [aria-hidden]: StockProject
+        - generic [ref=f3e18]:
+          - heading "Ventas, caja y stock para tu comercio" [level=1] [ref=f3e19]
+          - paragraph [ref=f3e20]: Cobrás con el escáner, cerrás la caja por turno y mirás el negocio desde el celular. Programa para Windows, instalado en tu local de Rosario y alrededores.
+          - paragraph [ref=f3e21]:
+            - text: Pensado para
+            - generic [ref=f3e22]:
+              - generic [ref=f3e23]: kioscos, almacenes, verdulerías, carnicerías, ferreterías, perfumerías
+              - generic [aria-hidden] [ref=f3e24]: kioscos
+              - generic [aria-hidden] [ref=f3e25]: almacenes
+              - generic [aria-hidden] [ref=f3e26]: verdulerías
+              - generic [aria-hidden] [ref=f3e27]: carnicerías
+              - generic [aria-hidden] [ref=f3e28]: ferreterías
+              - generic [aria-hidden] [ref=f3e29]: perfumerías
+        - img "La caja del logo de StockProject, que se abre al bajar" [ref=f3e31]
+        - generic [ref=f3e39]:
+          - link "Pedir una visita por WhatsApp" [ref=f3e40] [cursor=pointer]:
+            - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+            - text: Pedir una visita
+          - link "Ver qué cambia" [ref=f3e43] [cursor=pointer]:
+            - /url: "#beneficios"
+    - region "Qué cambia en tu mostrador" [ref=f3e44]:
+      - generic [ref=f3e45]:
+        - generic [ref=f3e46]:
+          - heading "Qué cambia en tu mostrador" [level=2] [ref=f3e47]
+          - paragraph [ref=f3e48]: Para kioscos, almacenes, verdulerías y otros comercios de barrio que hoy cobran con calculadora y llevan el stock en un cuaderno o una planilla.
+        - list [ref=f3e49]:
+          - listitem [ref=f3e50]:
+            - figure [ref=f3e51]:
+              - 'img "Pantalla Ventas: total a cobrar de 15.400 pesos, efectivo recibido y vuelto de 4.600" [ref=f3e52]'
+            - generic [ref=f3e53]:
+              - heading "Cobrás sin calculadora" [level=3] [ref=f3e54]
+              - paragraph [ref=f3e55]: Escaneás el código o tocás el producto, el total se arma solo y el vuelto aparece al instante. Efectivo, tarjeta o transferencia, y con F8 cobrás sin el mouse.
+          - listitem [ref=f3e56]:
+            - figure [ref=f3e57]:
+              - 'img "Cierre de caja del cajero: solo carga el dinero contado, sin ver el efectivo esperado ni la diferencia" [ref=f3e58]'
+            - generic [ref=f3e59]:
+              - heading "La caja cierra sin sorpresas" [level=3] [ref=f3e60]
+              - paragraph [ref=f3e61]: Cada cajero abre su turno con el cambio y, al cerrar, cuenta el efectivo sin ver cuánto debería haber. Vos ves lo esperado, lo declarado y si sobró o faltó, y podés corregir dejando el motivo.
+          - listitem [ref=f3e62]:
+            - figure [ref=f3e63]:
+              - img "Inventario con productos marcados como por vencer y con stock bajo" [ref=f3e64]
+            - generic [ref=f3e65]:
+              - heading "Sabés qué vence y qué pedir" [level=3] [ref=f3e66]
+              - paragraph [ref=f3e67]: Cargás los lotes con su fecha y el programa avisa antes del vencimiento. La lista para el proveedor se arma con lo que vendiste y sale por WhatsApp.
+    - region "Todo el mostrador en un programa Stock, clientes, mercadería y finanzas" [ref=f3e68]:
+      - generic [ref=f3e70]:
+        - heading "Todo el mostrador en un programa Stock, clientes, mercadería y finanzas" [level=2] [ref=f3e72]
+        - region "Pantallas del programa" [ref=f3e73]:
+          - list "Pantallas, deslizá o usá las flechas del teclado" [ref=f3e74]:
+            - group "1 de 4" [ref=f3e75]:
+              - figure "Lotes con aviso de vencimiento Cargás lotes con su fecha y la campana te avisa antes. El stock bajo también se marca." [ref=f3e76]:
+                - img "Inventario con lotes, fechas de vencimiento y stock bajo marcado" [ref=f3e77]
+            - group "2 de 4" [ref=f3e78]:
+              - figure "Cuenta corriente de cada cliente Vendés al fiado con F7 y ves cuánto debe cada uno y qué pagó." [ref=f3e79]:
+                - img "Ficha de un cliente con su saldo de cuenta corriente" [ref=f3e80]
+            - group "3 de 4" [ref=f3e81]:
+              - figure "Pedido al proveedor por WhatsApp Cargás lo que trae el proveedor en un paso. La lista para pedir se arma con lo que vendés y sale por WhatsApp." [ref=f3e82]:
+                - img "Ingreso de mercadería y lista de faltantes para pedir" [ref=f3e83]
+            - group "4 de 4" [ref=f3e84]:
+              - figure "Resumen financiero del negocio Gastos, retiros y pagos a proveedores quedan anotados, aparte de la caja del día." [ref=f3e85]:
+                - img "Pantalla Resumen financiero con entradas y salidas" [ref=f3e86]
+          - generic [ref=f3e87]:
+            - generic [ref=f3e88]:
+              - heading "Lotes con aviso de vencimiento" [level=3] [ref=f3e89]
+              - paragraph [ref=f3e90]: Cargás lotes con su fecha y la campana te avisa antes. El stock bajo también se marca.
+            - generic [ref=f3e91]: 1 / 4
+            - generic [ref=f3e92]:
+              - button "Pantalla anterior" [disabled] [ref=f3e93]
+              - generic [ref=f3e96]:
+                - 'button "Ir a la pantalla 1 de 4: Lotes con aviso de vencimiento" [ref=f3e97] [cursor=pointer]'
+                - 'button "Ir a la pantalla 2 de 4: Cuenta corriente de cada cliente" [ref=f3e99] [cursor=pointer]'
+                - 'button "Ir a la pantalla 3 de 4: Pedido al proveedor por WhatsApp" [ref=f3e101] [cursor=pointer]'
+                - 'button "Ir a la pantalla 4 de 4: Resumen financiero del negocio" [ref=f3e103] [cursor=pointer]'
+              - button "Pantalla siguiente" [ref=f3e105] [cursor=pointer]
+    - region "Traé tu lista, no la cargues de nuevo" [ref=f3e108]:
+      - generic [ref=f3e109]:
+        - heading "Traé tu lista, no la cargues de nuevo" [level=2] [ref=f3e110]:
+          - generic [ref=f3e111]: Traé tu lista,
+          - generic [ref=f3e112]: no la cargues de nuevo
+        - generic [ref=f3e113]:
+          - paragraph [ref=f3e114]: Importás tus productos, clientes y saldos desde una planilla de Excel o un CSV. El programa revisa lo que cargás antes de guardarlo y, si algo salió mal, podés deshacer la importación.
+          - paragraph [ref=f3e115]: En la visita lo hacemos juntos con la lista que ya tenés.
+    - region "El negocio en tu celular" [ref=f3e116]:
+      - generic [ref=f3e118]:
+        - generic [ref=f3e119]:
+          - heading "El negocio en tu celular" [level=2] [ref=f3e120]
+          - paragraph [ref=f3e121]: La PC manda una foto del día cada 30 segundos. Desde el celular ves ventas, caja y avisos, sin poder tocar nada.
+          - paragraph [ref=f3e122]: Sirve para kioscos, almacenes, verdulerías, carnicerías, ferreterías y perfumerías, entre otros 17 rubros con su encuesta inicial.
+        - img "Panel de StockProject en un celular con lo vendido hoy y el estado de la caja" [ref=f3e124]
+    - region "Mirá el programa en uso" [ref=f3e125]:
+      - generic [ref=f3e126]:
+        - heading "Mirá el programa en uso" [level=2] [ref=f3e128]
+        - generic [ref=f3e129]:
+          - figure "Venta con escáner y vuelto Se arma la venta con tres productos, el programa muestra el total a cobrar, se ingresa el efectivo recibido y aparece el vuelto antes de apretar Cobrar." [ref=f3e130]:
+            - 'generic "Video: una venta con escáner y cobro con vuelto" [ref=f3e131]'
+            - generic [ref=f3e132]:
+              - heading "Venta con escáner y vuelto" [level=3] [ref=f3e133]
+              - paragraph [ref=f3e134]: Se arma la venta con tres productos, el programa muestra el total a cobrar, se ingresa el efectivo recibido y aparece el vuelto antes de apretar Cobrar.
+          - figure "Cierre de la caja del turno Se abre el cierre de caja y se carga el efectivo contado. El dueño ve después lo esperado, lo declarado y la diferencia." [ref=f3e135]:
+            - 'generic "Video: cierre de caja de un turno" [ref=f3e136]'
+            - generic [ref=f3e137]:
+              - heading "Cierre de la caja del turno" [level=3] [ref=f3e138]
+              - paragraph [ref=f3e139]: Se abre el cierre de caja y se carga el efectivo contado. El dueño ve después lo esperado, lo declarado y la diferencia.
+          - figure "Pedido de mercadería por WhatsApp La lista para pedir se arma con lo que se vendió, se ajustan las cantidades y el pedido queda escrito como mensaje listo para mandarle al proveedor." [ref=f3e140]:
+            - 'generic "Video: ingreso de mercadería y pedido por WhatsApp" [ref=f3e141]'
+            - generic [ref=f3e142]:
+              - heading "Pedido de mercadería por WhatsApp" [level=3] [ref=f3e143]
+              - paragraph [ref=f3e144]: La lista para pedir se arma con lo que se vendió, se ajustan las cantidades y el pedido queda escrito como mensaje listo para mandarle al proveedor.
+    - region "La instalación en Rosario y alrededores" [ref=f3e145]:
+      - generic [ref=f3e146]:
+        - generic [ref=f3e147]:
+          - heading "La instalación en Rosario y alrededores" [level=2] [ref=f3e148]
+          - paragraph [ref=f3e149]: Vamos a tu local, lo dejamos funcionando y te enseñamos a usarlo con tus productos. El precio te lo contamos en la visita, según tu comercio y cuántas cajas usás.
+          - paragraph [ref=f3e150]:
+            - link "Pedir una visita por WhatsApp" [ref=f3e151] [cursor=pointer]:
+              - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+              - text: Pedir una visita
+        - generic [ref=f3e154]:
+          - heading "Qué incluye" [level=3] [ref=f3e155]
+          - list [ref=f3e156]:
+            - listitem [ref=f3e157]: Instalación en tu PC con Windows 10 u 11 y prueba con tu lector de códigos.
+            - listitem [ref=f3e158]: Carga de tus productos, clientes y saldos desde tu planilla de Excel o CSV.
+            - listitem [ref=f3e159]: Alta de tus cajeros y de la caja, con el cambio inicial.
+            - listitem [ref=f3e160]: Panel en el celular para ver ventas y caja desde donde estés.
+            - listitem [ref=f3e161]: Respaldos automáticos y actualizaciones, y soporte por WhatsApp.
+          - heading "Cómo pedirla" [level=3] [ref=f3e162]
+          - paragraph [ref=f3e163]: Escribinos por WhatsApp, contanos qué vendés y cuántas cajas tenés, y coordinamos un día para ir a tu local. Te respondemos por el mismo chat.
+    - region "En qué comercios se usa" [ref=f3e164]:
+      - generic [ref=f3e165]:
+        - heading "En qué comercios se usa" [level=2] [ref=f3e167]
+        - generic [ref=f3e168]:
+          - article [ref=f3e169]:
+            - paragraph [ref=f3e170]: Cliente
+            - heading "Darío, distribuidora de productos capilares" [level=3] [ref=f3e171]
+            - paragraph [ref=f3e172]: Darío tiene una distribuidora de productos capilares en Rosario y vende marcas como Protenay y Question. Usa StockProject para registrar las ventas, llevar el stock de cada producto y cerrar la caja.
+          - article [ref=f3e173]:
+            - heading "Así se usa en un kiosco" [level=3] [ref=f3e174]
+            - list [ref=f3e175]:
+              - listitem [ref=f3e176]:
+                - strong [ref=f3e177]: Cobrar rápido.
+                - text: Escaneás alfajores, chicles y gaseosas, el total se arma solo y el vuelto aparece al instante.
+              - listitem [ref=f3e178]:
+                - strong [ref=f3e179]: Controlar el stock.
+                - text: El programa marca el stock bajo de golosinas y bebidas, y avisa los lácteos que están por vencer.
+              - listitem [ref=f3e180]:
+                - strong [ref=f3e181]: Cerrar la caja del turno.
+                - text: El cajero cuenta el efectivo sin ver lo esperado, y el dueño ve si sobró o faltó.
+    - region "Preguntas" [ref=f3e182]:
+      - generic [ref=f3e183]:
+        - generic [ref=f3e184]:
+          - heading "Preguntas" [level=2] [ref=f3e185]
+          - paragraph [ref=f3e186]: Lo que más nos preguntan los comercios antes de instalarlo.
+          - link "Escribinos tu pregunta →" [ref=f3e187] [cursor=pointer]:
+            - /url: "#contact"
+        - generic [ref=f3e188]:
+          - generic [ref=f3e189]:
+            - heading "¿Necesito internet para vender?" [level=3] [ref=f3e190]
+            - paragraph [ref=f3e191]: No. Ventas, caja, stock, clientes y reportes funcionan sin conexión, porque los datos están en la PC. Internet solo hace falta para el panel del celular y las actualizaciones.
+          - generic [ref=f3e192]:
+            - heading "¿Qué necesito en la PC?" [level=3] [ref=f3e193]
+            - paragraph [ref=f3e194]: Windows 10 u 11 de 64 bits. Un lector de códigos USB que funcione como teclado anda en Ventas y en Mercadería.
+          - generic [ref=f3e195]:
+            - heading "¿Me lo instalan?" [level=3] [ref=f3e196]
+            - paragraph [ref=f3e197]: Sí. Vamos a tu local en Rosario y alrededores, lo instalamos y te mostramos cómo usarlo.
+          - generic [ref=f3e198]:
+            - heading "¿Y si algo falla?" [level=3] [ref=f3e199]
+            - paragraph [ref=f3e200]: Escribile por WhatsApp. Tus datos tienen respaldos automáticos y el programa se actualiza solo.
+          - generic [ref=f3e201]:
+            - heading "¿Usan cookies o me siguen en internet?" [level=3] [ref=f3e202]
+            - paragraph [ref=f3e203]:
+              - text: No. Esta página no usa cookies, ni analítica, ni recursos de otros sitios. Qué datos guarda el panel del celular está explicado en la
+              - link "política de privacidad" [ref=f3e204] [cursor=pointer]:
+                - /url: privacidad.html
+              - text: .
+          - generic [ref=f3e205]:
+            - heading "¿Cuánto sale?" [level=3] [ref=f3e206]
+            - paragraph [ref=f3e207]: Te lo contamos en la visita, según tu comercio y cuántas cajas usás.
+  - contentinfo "Te lo instalamos en Rosario y alrededores" [ref=f3e208]:
+    - generic [ref=f3e209]:
+      - generic [ref=f3e210]:
+        - heading "Te lo instalamos en Rosario y alrededores" [level=2] [ref=f3e211]
+        - paragraph [ref=f3e212]:
+          - text: Escribile por WhatsApp al
+          - link "341 203-1359" [ref=f3e213] [cursor=pointer]:
+            - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+          - text: . Va a tu local, instala StockProject en tu PC y te muestra cómo usarlo con tus productos. El precio te lo cuenta en la visita, según tu comercio.
+        - link "Pedir una visita por WhatsApp" [ref=f3e214] [cursor=pointer]:
+          - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+          - text: Pedir una visita
+      - generic [ref=f3e217]:
+        - generic [ref=f3e218]:
+          - heading "Programa" [level=3] [ref=f3e219]
+          - list [ref=f3e220]:
+            - listitem [ref=f3e221]:
+              - link "Beneficios" [ref=f3e222] [cursor=pointer]:
+                - /url: "#beneficios"
+            - listitem [ref=f3e223]:
+              - link "Funciones" [ref=f3e224] [cursor=pointer]:
+                - /url: "#funciones"
+            - listitem [ref=f3e225]:
+              - link "Instalación" [ref=f3e226] [cursor=pointer]:
+                - /url: "#arranque"
+        - generic [ref=f3e227]:
+          - heading "Celular" [level=3] [ref=f3e228]
+          - list [ref=f3e229]:
+            - listitem [ref=f3e230]:
+              - link "Panel" [ref=f3e231] [cursor=pointer]:
+                - /url: "#celular"
+            - listitem [ref=f3e232]:
+              - link "Videos" [ref=f3e233] [cursor=pointer]:
+                - /url: "#videos"
+            - listitem [ref=f3e234]:
+              - link "Clientes" [ref=f3e235] [cursor=pointer]:
+                - /url: "#clientes"
+        - generic [ref=f3e236]:
+          - heading "Ayuda" [level=3] [ref=f3e237]
+          - list [ref=f3e238]:
+            - listitem [ref=f3e239]:
+              - link "Preguntas" [ref=f3e240] [cursor=pointer]:
+                - /url: "#preguntas"
+            - listitem [ref=f3e241]:
+              - link "WhatsApp" [ref=f3e242] [cursor=pointer]:
+                - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+            - listitem [ref=f3e243]:
+              - link "Mail" [ref=f3e244] [cursor=pointer]:
+                - /url: mailto:tbarbagliaconti@gmail.com?subject=Visita%20de%20StockProject&body=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+        - generic [ref=f3e245]:
+          - heading "Legal" [level=3] [ref=f3e246]
+          - list [ref=f3e247]:
+            - listitem [ref=f3e248]:
+              - link "Aviso legal" [ref=f3e249] [cursor=pointer]:
+                - /url: aviso-legal.html
+            - listitem [ref=f3e250]:
+              - link "Privacidad" [ref=f3e251] [cursor=pointer]:
+                - /url: privacidad.html
+            - listitem [ref=f3e252]:
+              - link "Créditos" [ref=f3e253] [cursor=pointer]:
+                - /url: aviso-legal.html#creditos
+          - button "Reducir movimiento" [ref=f3e254] [cursor=pointer]
+      - generic [ref=f3e255]:
+        - paragraph [ref=f3e256]:
+          - text: © 2026 StockProject, Rosario, Santa Fe, Argentina. Los datos del responsable están en el
+          - link "aviso legal" [ref=f3e257] [cursor=pointer]:
+            - /url: aviso-legal.html
+          - text: .
+        - paragraph [ref=f3e258]: WhatsApp es marca de Meta Platforms, Inc. y Windows es marca de Microsoft Corporation. Protenay y Question son marcas de sus respectivos titulares. StockProject no está afiliado a ninguna de ellas ni cuenta con su respaldo.
+    - paragraph [aria-hidden] [ref=f3e259]: StockProject
+  - navigation "Acciones rápidas" [ref=f3e260]:
+    - link "Pedir una visita por WhatsApp" [ref=f3e261] [cursor=pointer]:
+      - /url: https://wa.me/5493412031359?text=Hola%2C%20quiero%20que%20me%20visiten%20para%20ver%20StockProject%20en%20mi%20comercio.
+      - text: Pedir una visita
