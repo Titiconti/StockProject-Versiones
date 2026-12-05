@@ -3,9 +3,8 @@
 // compara los datos guardados con los nuevos y, por cada colección que cambió, exige el permiso del módulo dueño.
 // `tiene(modulo, accion)` dice si el usuario de la sesión tiene ese permiso. Devuelve null si está todo bien o un mensaje.
 'use strict';
-const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const { igual, lista } = require('./datos-util');
 const { correccionCaja, observacionCaja } = require('./validar');
-const lista = v => (Array.isArray(v) ? v : []);
 
 // Altas, cambios y bajas de una lista de registros con `id`. Si algún registro no tiene id, se compara la lista entera.
 function diferencias(antes, ahora, mira = x => x) {

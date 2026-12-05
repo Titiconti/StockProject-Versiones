@@ -2,8 +2,7 @@
 // `ocultar` se aplica a lo que el proceso principal entrega a la interfaz al cargar; `restaurar` a lo que guarda: la interfaz solo vio lo suyo,
 // así que lo oculto vuelve intacto desde el disco. Lo único que puede cambiar en una caja ya cerrada es agregar una observación.
 'use strict';
-const r2 = n => Math.round((+n || 0) * 100) / 100;
-const lista = v => (Array.isArray(v) ? v : []);
+const { r2, lista } = require('./datos-util');
 const OCULTOS = ['traspaso', 'arqueo', 'correcciones', 'queda'];   // `queda` = esperado − retiro: revelaría el esperado
 const suyo = (c, u) => !!c && u && c.uid === u.id;
 
