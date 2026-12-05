@@ -12,6 +12,12 @@ const assert = require('assert'), { web } = require('./helpers');
   assert(/1 lote vencido/.test(t) && /Baja de Stock|motivo Vencimiento/.test(t)); assert(/vence en los próximos 7 días: Agua mineral/.test(t));
   // diferencia de caja reciente
   ev('CJ.abrir(100);CJ.cerrar(90,"faltó cambio");draw()'); assert(/cerró con faltante de/.test(txt('#avp')));
+  // dos avisos del mismo tipo (caja): marcar el segundo como visto no desmarca el primero
+  ev('CJ.abrir(100);CJ.cerrar(80,"otro faltante");draw()'); abrir();
+  const cajas = () => Array.from(w.document.querySelectorAll('#avp [data-avok^="caja|"]')).map(b => b.dataset.avok);
+  const c0 = cajas(); assert(c0.length >= 2, 'hay al menos dos avisos de caja sin ver');
+  click(`#avp [data-avok="${c0[0]}"]`); click(`#avp [data-avok="${c0[1]}"]`);
+  assert(!cajas().includes(c0[0]) && !cajas().includes(c0[1]), 'los dos quedan vistos (el segundo no pisa al primero)');
   // "Visto": no se repite mientras no cambie; si cambia, vuelve
   const antes = +txt('#avn'); click('#avp [data-avok^="vencidos|"]'); assert.strictEqual(+txt('#avn'), antes - 1, 'visto baja el contador'); assert(!$('#avp [data-avok^="vencidos|"]'));
   ev("db.prods.find(p=>p.id===1).lots[0].exp='2020-01-02';draw()"); assert($('#avp [data-avok^="vencidos|"]') && /2 lotes vencidos/.test(txt('#avp')), 'cambió la cantidad: vuelve a avisar');
