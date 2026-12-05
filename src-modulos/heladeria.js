@@ -27,7 +27,7 @@ HL.baldes=p=>tot(p)/1000;
 // Datos de la v5.7.0 (`balde` = kg por balde y stock en gramos) pasan una sola vez a baldes sin perder la cantidad. Idempotente: con `balde:1` no hace nada.
 // Datos de la v5.9: los tamaños (`tipo:'tamano'`) pasan a productos comunes de la categoría "Granel" con su precio, su envase (que queda marcado como envase) y sus ventas intactos.
 // Un tamaño sin envase (o con el envase borrado) sigue vendiéndose sin controlar stock (`sinStock`). Idempotente.
-HL.migrarGranel=()=>{(db.prods||[]).forEach(p=>{if(p.tipo!=='tamano')return;const e=p.env!=null?db.prods.find(x=>x.id===p.env&&x.tipo!=='tamano'&&!(x.balde>0)):null;delete p.tipo;p.cat='Granel';if(e)e.envase=true;else{delete p.env;p.sinStock=true}})};
+HL.migrarGranel=()=>{(db.prods||[]).forEach(p=>{if(p.tipo!=='tamano')return;const e=p.env!=null?db.prods.find(x=>x.id===p.env&&x.tipo!=='tamano'&&!(x.balde>0)):null;delete p.tipo;p.cat='Granel';if(e)e.envase=true;else{delete p.env;p.sinStock=true}});if(HL.on())(db.prods||[]).forEach(p=>{if(p.cat==='Envases'&&!p.envase&&!p.balde&&p.unidad!=='kg'&&!HL.granel(p))p.envase=true})};   // en la heladería, lo de la categoría "Envases" (también lo importado del catálogo) ya es envase
 HL.migrar=()=>{HL.migrarGranel();(db.prods||[]).forEach(p=>{if(!HL.esGusto(p)||p.balde===1)return;const k=p.balde;p.lots.forEach(l=>{l.qty=Math.round(l.qty/k)});if(p.min>0)p.min=Math.round(p.min/k*1000)/1000;p.balde=1});if(db.cfg&&db.cfg.hel)delete db.cfg.hel.balde};
 // Se muestra redondeado al cuarto de balde (0,5 · 1 · 1,5); los gramos reales siguen guardados.
 HL.fmtB=b=>{const r=Math.round(b*4)/4;return r===0&&b>0?'menos de 0,25':PX.coma(r,2)};

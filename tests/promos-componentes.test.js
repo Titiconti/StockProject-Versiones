@@ -8,7 +8,7 @@ const assert = require('assert'), { web } = require('./helpers');
     mk('Café','Bebidas',{},20);mk('Medialuna','Panadería',{},30);mk('Churro','Panadería',{},30);mk('Coca','Bebidas',{},10);
     mk('Helado a granel','Helados',{unidad:'kg'},5000);mk('Harina','Insumos',{unidad:'kg'},10000);
     const pa=mk('Alfajor','Dulces',{control:'variantes'});mk('Alfajor',"Dulces",{padre:pa.id,attrs:{Sabor:'Chocolate'}},12);
-    mk('Notebook','Tecno',{control:'serie'},0);mk('Gusto frutilla','Helados',{unidad:'kg',balde:1},1000);mk('Cucurucho','Helados',{tipo:'tamano'},0);
+    mk('Notebook','Tecno',{control:'serie'},0);mk('Gusto frutilla','Helados',{unidad:'kg',balde:1},1000);mk('Cucurucho','Helados',{sinStock:true},0);
     draw()`);
   ev(`document.querySelector('#prm').open=true;PRM.filas()`);
   const opts = () => [...d.querySelectorAll('#prm_c select:first-of-type option')].map(o => o.textContent);

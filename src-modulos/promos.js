@@ -5,7 +5,7 @@
 const PRM={ed:{id:null,comps:[{id:'',t:'1',f:''}]}};
 // Componentes posibles: todo producto vendible. Se excluyen promos, tamaños de heladería, gustos en baldes, productos con serie y el "padre" de variantes (se ofrecen sus variantes).
 // Los productos por peso se cargan en kg (el stock está en gramos: q va en gramos).
-PRM.elegibles=()=>db.prods.filter(x=>x.tipo!=='promo'&&x.control!=='serie'&&x.control!=='variantes'&&!(x.balde>0));
+PRM.elegibles=()=>db.prods.filter(x=>x.tipo!=='promo'&&!(typeof HL!=='undefined'&&HL.granel(x))&&x.control!=='serie'&&x.control!=='variantes'&&!(x.balde>0));
 PRM.nombre=x=>{const pa=x.padre!=null?db.prods.find(y=>y.id===x.padre):null;return pa?pa.name+' · '+Object.values(x.attrs||{}).join(' / '):x.name};
 PRM.q=(x,q)=>x&&esPeso(x)?String(q/1000).replace('.',',')+' kg':String(q);
 PRM.promos=()=>db.prods.filter(p=>p.tipo==='promo');
