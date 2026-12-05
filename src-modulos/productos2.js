@@ -26,13 +26,15 @@ PX.num=v=>{v=String(v==null?'':v).replace(/[\s$]/g,'');if(!v)return NaN;v=v.incl
 PX.gDesdeImporte=(p,imp)=>{const c=Math.round(precioUnit(p)*100);return c>0&&imp>0?Math.round(imp*100*1000/c):0};
 PX.impDeG=(p,g)=>Math.round(Math.round(precioUnit(p)*100)*g/1000)/100;
 PX.coma=(n,d)=>String(Math.round(n*10**d)/10**d).replace('.',',');
-PX.limpiar=p=>{['unidad','control','reqVto','minimo','tramos','cat','garantia','marca','modelo','plu','balde'].forEach(k=>{const v=p[k];if(v==null||v===''||v===false||v===0||(Array.isArray(v)&&!v.length)||(k==='unidad'&&v==='u'))delete p[k]})};
+PX.limpiar=p=>{['unidad','control','reqVto','minimo','tramos','cat','garantia','marca','modelo','plu','balde','env','envase','sinStock'].forEach(k=>{const v=p[k];if(v==null||v===''||v===false||v===0||(Array.isArray(v)&&!v.length)||(k==='unidad'&&v==='u'))delete p[k]})};
 // ---------- formulario de producto ----------
 $('#fg').closest('.form').insertAdjacentHTML('afterend',`<details class="dt" id="pxo" style="margin:-2px 0 10px"><summary>Opciones del producto <span class="mu" id="pxr" style="font-weight:400"></span></summary><div class="form" style="margin-top:8px">
 <div><label>Categoría</label><input id="px_cat" list="px_cats" placeholder="Ej.: Bebidas"><datalist id="px_cats"></datalist></div>
 <div data-cap="peso"><label>Se vende por</label><select id="px_u"><option value="u">Unidad</option><option value="kg">Peso (precio por kg)</option></select></div>
 <div data-cap="peso"><label>Código de balanza (PLU)</label><input id="px_plu" inputmode="numeric" placeholder="Ej.: 123"></div>
 <input id="px_bal" type="hidden">
+<div data-cap="heladeria"><label for="px_env">Usa envase</label><select id="px_env"></select></div>
+<div data-cap="heladeria"><label><input type="checkbox" id="px_ee" style="width:auto"> Es un envase (se descuenta al vender)</label></div>
 <div data-cap="control"><label>Control de stock</label><select id="px_ctl"><option value="">Normal (por cantidad y lote)</option><option value="serie" data-cap="series">Por número de serie</option><option value="variantes" data-cap="variantes">Con variantes (talle, color…)</option></select></div>
 <div data-cap="minimos"><label>Compra mínima (unidades)</label><input id="px_min" type="number" min="0"></div>
 <div data-cap="tramos" style="grid-column:span 2"><label>Precios por cantidad (desde=precio)</label><input id="px_tr" placeholder="10=900; 50=800"></div>
@@ -49,7 +51,7 @@ PX.vis=()=>{$$('#pxo [data-cap]').forEach(x=>{const c=x.dataset.cap;x.classList.
   $('#pxr').textContent=[u==='kg'?'por peso':'',c==='serie'?'con N.º de serie':c==='variantes'?'con variantes':'',$('#px_vr').checked?'vence':'',$('#px_cat').value].filter(Boolean).join(' · ')};
 ['#px_u','#px_ctl','#px_vr','#px_cat'].forEach(x=>$(x).addEventListener('change',PX.vis));
 PX.llenarForm=p=>{const d=p||{};$('#px_cat').value=d.cat||'';$('#px_u').value=d.unidad==='kg'?'kg':'u';$('#px_ctl').value=d.control||'';$('#px_min').value=d.minimo||'';$('#px_tr').value=(d.tramos||[]).map(t=>t.desde+'='+t.precio).join('; ');
-  $('#px_plu').value=d.plu||'';$('#px_bal').value=d.balde?PX.coma(d.balde,3):'';
+  $('#px_plu').value=d.plu||'';$('#px_bal').value=d.balde?PX.coma(d.balde,3):'';$('#px_ee').checked=!!d.envase;$('#px_env').innerHTML='<option value="">Sin envase</option>'+db.prods.filter(x=>x.envase&&(!p||x.id!==p.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('#px_env').value=d.env!=null?String(d.env):'';
   $('#px_ga').value=d.garantia||'';$('#px_ma').value=d.marca||'';$('#px_mo').value=d.modelo||'';$('#px_vr').checked=p?!!d.reqVto:!!PX.caps().vtoPorDefecto;if(!p&&PX.caps().unidadPorDefecto&&PX.on('peso'))$('#px_u').value=PX.caps().unidadPorDefecto;PX.vis()};
 // Lee y valida las opciones. Nunca cambia la forma de venta o el control de un producto que ya tiene stock (cambiaría el significado de sus cantidades).
 PX.leerForm=prev=>{const u=$('#px_u').value==='kg'?'kg':'u',c=['serie','variantes'].includes($('#px_ctl').value)?$('#px_ctl').value:'',tr=PX.parseTramos($('#px_tr').value);if(tr.err)return{err:tr.err};
@@ -59,10 +61,15 @@ PX.leerForm=prev=>{const u=$('#px_u').value==='kg'?'kg':'u',c=['serie','variante
   if(plu&&(!/^\d{1,13}$/.test(plu)||u!=='kg'))return{err:'El código de balanza son solo números y va en productos por peso'};
   {const o=plu&&db.prods.find(x=>(!prev||x.id!==prev.id)&&String(x.plu||'')===plu);if(o)return{err:'El código de balanza '+plu+' ya lo usa '+o.name}}
   if(!(bal>=0&&bal<=100)||(bal>0&&u!=='kg'))return{err:'Balde inválido'};
+  const env=$('#px_env').value===''?null:+$('#px_env').value,ee=$('#px_ee').checked;   // envase: un producto común que se descuenta al vender los productos que lo usan
+  if(env!=null&&!db.prods.some(x=>x.id===env&&x.envase&&(!prev||x.id!==prev.id)))return{err:'El envase elegido tiene que estar marcado como envase'};
+  if(env!=null&&ee)return{err:'Un envase no usa otro envase'};if(env!=null&&u==='kg')return{err:'Un producto por peso no usa envase'};
+  if(prev&&env!=null&&prev.env!==env&&tot(prev)>0)return{err:'Este producto tiene stock propio: dejalo en 0 para que use el stock de su envase'};
+  if(prev&&!ee&&prev.envase){const us=db.prods.filter(x=>x.env===prev.id).map(x=>x.name);if(us.length)return{err:'No se puede quitar la marca de envase: lo usan '+us.join(', ')}}
   // Solo gerente o administrador cambian precios (rubro heladería): el proceso principal lo vuelve a controlar.
   if(prev&&typeof HL!=='undefined'&&!HL.puedePrecios()&&Math.abs((parseFloat(fp.value)||0)-(prev.price||0))>0.004)return{err:'Solo el gerente o el administrador pueden cambiar precios'};
   if(prev){const t=tot(prev);if(t>0&&(prev.unidad||'u')!==u)return{err:'No se puede cambiar la forma de venta de un producto con stock: dejalo en 0 o creá otro producto'};if(t>0&&(prev.control||'')!==c)return{err:'No se puede cambiar el control de stock de un producto con stock: dejalo en 0 primero'};if(c!=='variantes'&&PX.hijos(prev).length)return{err:'Este producto tiene variantes: no se puede quitar la opción de variantes'}}
-  return{d:{cat:$('#px_cat').value.trim().slice(0,60),unidad:u,control:c,reqVto:$('#px_vr').checked,minimo:mi,tramos:tr.v,garantia:ga,marca:$('#px_ma').value.trim().slice(0,60),modelo:$('#px_mo').value.trim().slice(0,60),plu,balde:bal}}};
+  return{d:{cat:$('#px_cat').value.trim().slice(0,60),unidad:u,control:c,reqVto:$('#px_vr').checked,minimo:mi,tramos:tr.v,garantia:ga,marca:$('#px_ma').value.trim().slice(0,60),modelo:$('#px_mo').value.trim().slice(0,60),plu,balde:bal,env:env==null?undefined:env,envase:ee||undefined,sinStock:env!=null?undefined:(prev&&prev.sinStock)||undefined}}};
 // ---------- venta por peso o por número de serie ----------
 PX.cerrar=()=>{const o=$('#pxm');if(o)o.remove()};
 PX.ov=h=>{PX.cerrar();document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="pxm" role="dialog" aria-modal="true"><div class="card">${h}</div></div>`);const o=$('#pxm');o.addEventListener('click',e=>{if(e.target.closest('[data-pxx]'))PX.cerrar()});o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();PX.cerrar()}});return o};

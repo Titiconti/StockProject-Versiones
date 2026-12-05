@@ -198,9 +198,20 @@ function preciosSeg(a, o, tiene) {
 function horarios(a, o, tiene) {
   return igual(a.horarios || {}, o.horarios || {}) || tiene('horarios', 'editar') ? null : 'Tu usuario no puede modificar los horarios';
 }
+// Historial de baldes de la heladería (db.baldes): solo se agrega (cargar baldes o agregar un gusto pide productos.crear o editar); lo anterior no se cambia ni se borra,
+// salvo que al pasar los 5.000 movimientos se descartan los más viejos. Eliminar un gusto es eliminar un producto: lo controla productos().
+function baldes(a, o, tiene) {
+  const A = lista(a.baldes), B = lista(o.baldes);
+  if (igual(A, B)) return null;
+  const viejos = new Map(A.map(x => [x && x.id, x])), quedan = new Set(B.map(x => x && x.id));
+  if (B.some(x => viejos.has(x && x.id) && !igual(viejos.get(x.id), x))) return 'El historial de baldes no se puede modificar';
+  if (A.some(x => !quedan.has(x && x.id)) && B.length < 5000) return 'El historial de baldes no se puede borrar';
+  if (B.some(x => !viejos.has(x && x.id)) && !alguno(tiene, ['productos', 'crear'], ['productos', 'editar'])) return 'Tu usuario no puede cargar baldes';
+  return null;
+}
 module.exports = function autorizar(anterior, nuevo, tiene) {
   if (!anterior || !nuevo) return null;   // sin datos previos (primer guardado) no hay nada que comparar
-  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, preciosSeg, horarios]) {
+  for (const f of [ventas, productos, clientes, cuentas, cajas, pedidos, finanzas, configuracion, planesClientes, bajasMercaderia, baldes, preciosSeg, horarios]) {
     const e = f(anterior, nuevo, tiene); if (e) return e;
   }
   return null;
