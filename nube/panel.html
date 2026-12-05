@@ -134,6 +134,7 @@ a.primario{display:flex;align-items:center;justify-content:center;text-decoratio
 .hz-cel{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 0;background:none;border:0;border-bottom:1px solid var(--linea);text-align:left;font-size:15px;color:inherit}
 .hz-cel b{font-weight:600}.hz-cel .t{color:var(--suave);text-align:right}.hz-hoy{color:var(--cobalto)}
 .hz-ed{padding:8px 0 12px}.hz-ed .par{display:flex;gap:8px;align-items:center;margin-top:8px}.hz-ed .par .campo{flex:1;min-width:0}.hz-ed label{font-size:13px;color:var(--suave);margin-top:10px;display:block}
+.cuenta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 16px}.cuenta[hidden]{display:none}.cuenta .campo{width:auto;flex:1;min-width:150px;max-width:320px}.cuenta .nota{flex-basis:100%;margin:0}
 .cobro{padding:4px 0 12px}.cobro .campo{margin-top:8px}.cobro .edit .campo{width:150px;margin-top:0}.cobro .primario{margin-top:12px}.cobro .cobro-aviso{margin:8px 0 0;font-size:13px;color:var(--suave)}
 .edit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0 10px}.edit .campo{width:140px}.edit .primario{width:auto;padding:0 18px}
 .subt{font-size:14px;font-weight:600;color:var(--suave);margin:18px 4px 8px}
@@ -220,6 +221,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
     </header>
     <div class="fres" id="fres" role="status"><span class="punto"></span><span id="fres-t">Cargando…</span></div>
   </div>
+  <div class="cuenta" id="cuenta-bar" hidden><select id="sel-local" class="campo" aria-label="Local"></select><button type="button" class="enlace" id="b-local-mas">Agregar local</button><button type="button" class="enlace" id="b-local-menos">Quitar este local</button><p id="cuenta-avisos" class="nota"></p><p id="cuenta-msg" class="nota" role="status"></p></div>
   <main id="vista"></main>
   <nav aria-label="Secciones">
     <button type="button" data-s="resumen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Resumen</button>
@@ -954,7 +956,7 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       if (!antes || antes.ver !== j.ver) ultCambio = Date.now();
       datos = j; recibido = Date.now(); errorRed = false; dentro = true; verVista = j.ver || null; viejoVisto = !!j.desactualizado;
       prepararFormatos();
-      $('nom').textContent = (j.negocio && j.negocio.nombre) || 'Comercio';
+      $('nom').textContent = (j.negocio && j.negocio.nombre) || 'Comercio'; pintarCuenta(j.cuenta || null);
       document.title = ((j.negocio && j.negocio.nombre) || 'Panel') + ' — StockProject';
       mostrar('app');
       if (primera) ir(seccion);
@@ -976,6 +978,35 @@ nav button[aria-current="page"]{background:var(--activo);color:#fff}
       else e.textContent = r.status === 401 ? 'Clave incorrecta. Revisala y probá de nuevo.' : r.status === 429 ? 'Demasiados intentos. Esperá unos minutos y probá de nuevo.' : 'No se pudo ingresar. Probá de nuevo en un momento.';
     }).catch(function () { e.textContent = 'No se pudo conectar con el servidor. Revisá tu conexión a internet.'; })
       .then(function () { b.disabled = false; b.textContent = 'Ingresar'; });
+  });
+  // Cuenta de varios locales: el dueño elige qué local mira (la elección vive en su sesión), pide un código para agregar uno o quita el que está viendo.
+  var quitarArmado = false, cuentaInfo = null;
+  function mensajeCuenta(t) { $('cuenta-msg').textContent = t || ''; }
+  function pintarCuenta(c) {
+    cuentaInfo = c; var bar = $('cuenta-bar'); bar.hidden = !c; if (!c) return;
+    $('cuenta-avisos').textContent = (c.avisos || []).map(function (a) { return fecha(a.fecha) + ' · ' + txt(a.texto); }).join(' / ');
+    var sel = $('sel-local'); sel.textContent = '';
+    c.locales.forEach(function (l) { sel.appendChild(h('option', { value: l.id, selected: l.id === c.actual }, txt(l.nombre) + (l.activo ? '' : ' (pausado)'))); });
+    $('b-local-mas').hidden = c.locales.length >= c.max; $('b-local-menos').hidden = !c.actual;
+  }
+  function pedirCuenta(ruta, cuerpo) {
+    return fetch(ruta, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (r.status === 401) pedirClave('La sesión se cerró. Ingresá de nuevo.'); return { ok: r.ok, j: j }; }); })
+      .catch(function () { return { ok: false, j: { error: 'No se pudo conectar con el servidor. Probá de nuevo.' } }; });
+  }
+  $('sel-local').addEventListener('change', function () {
+    var v = $('sel-local').value; mensajeCuenta(''); quitarArmado = false;
+    pedirCuenta('/api/local', { local: v }).then(function (x) { if (!x.ok) return mensajeCuenta(x.j.error || 'No se pudo cambiar de local.'); cobroSel = null; hzEdit = null; avisoCobro = ''; hzAviso = ''; cargar(true); });
+  });
+  $('b-local-mas').addEventListener('click', function () {
+    mensajeCuenta('');
+    pedirCuenta('/api/vincular').then(function (x) { mensajeCuenta(x.ok ? 'Código: ' + x.j.codigo + ' (vale 15 minutos y se usa una sola vez). Escribilo en la computadora del local nuevo: Configuración > Panel del celular > Unir este local a una cuenta.' : (x.j.error || 'No se pudo generar el código.')); });
+  });
+  $('b-local-menos').addEventListener('click', function () {
+    if (!cuentaInfo) return; var actual = cuentaInfo.actual, nombre = ((cuentaInfo.locales.filter(function (l) { return l.id === actual; })[0]) || {}).nombre || '';
+    if (!quitarArmado) { quitarArmado = true; return mensajeCuenta('Tocá otra vez para quitar "' + nombre + '" de la cuenta. No se borra ningún dato del local.'); }
+    quitarArmado = false;
+    pedirCuenta('/api/desvincular', { local: actual }).then(function (x) { mensajeCuenta(x.ok ? 'Listo: el local salió de la cuenta.' : (x.j.error || 'No se pudo quitar el local.')); if (x.ok) cargar(true); });
   });
   $('b-act').addEventListener('click', function () { cargar(true); });
   // Cambiar la clave del panel (no toca datos del negocio). Mismas reglas que el servidor.

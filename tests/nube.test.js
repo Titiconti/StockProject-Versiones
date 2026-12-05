@@ -73,7 +73,7 @@ const foto = (nombre, total) => ({ v: 1, generado: new Date(reloj).toISOString()
   // --- Listado sin secretos; nada sensible en disco en claro ---
   const l = await admin('GET', '/admin/comercios');
   assert.strictEqual(l.j.length, 2);
-  assert.deepStrictEqual(Object.keys(l.j[0]).sort(), ['activo', 'alta', 'id', 'nombre', 'sub', 'ultimaSync']);
+  assert.deepStrictEqual(Object.keys(l.j[0]).sort(), ['activo', 'alta', 'cuenta', 'id', 'nombre', 'sub', 'ultimaSync']);
   assert(!/hash|salt|spn_/i.test(l.texto));
   const crudo = fs.readdirSync(path.join(dir, 'comercio')).map(f => fs.readFileSync(path.join(dir, 'comercio', f), 'utf8')).join(' ');
   assert(!crudo.includes(A.token) && !crudo.includes(A.clave) && !crudo.includes(ADMIN), 'los comercios guardados no tienen secretos en claro');

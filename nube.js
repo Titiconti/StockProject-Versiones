@@ -96,7 +96,7 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
   const conf = () => (getCfg().nube || {});
   const token = () => { try { return conf().token ? desproteger(conf().token) : ''; } catch (e) { return ''; } };
   const urlOk = u => { try { const x = new URL(u); return x.protocol === 'https:' || (x.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(x.hostname)); } catch (e) { return false; } };
-  const estado = () => { const c = conf(); return { configurado: !!(c.url && c.token), activo: !!c.activo, url: c.url || '', panel: c.panel || '', tieneClave: !!c.clave, pendiente: c.pendiente ? c.pendiente.nombre : '', puedeCrear: urlOk(servidor), ultima: est.ultima || c.ultima || null, error: est.error, intento: est.intento }; };
+  const estado = () => { const c = conf(); return { configurado: !!(c.url && c.token), activo: !!c.activo, url: c.url || '', panel: c.panel || '', tieneClave: !!c.clave, pendiente: c.pendiente ? c.pendiente.nombre : '', puedeCrear: urlOk(servidor), ultima: est.ultima || c.ultima || null, error: est.error, intento: est.intento, cuenta: c.cuenta || null }; };
   // Clave para entrar al panel desde el celular: se guarda cifrada y solo se muestra a quien puede administrar el panel.
   const clave = () => { try { return conf().clave ? desproteger(conf().clave) : ''; } catch (e) { return ''; } };
   // Crea el panel del comercio en el servidor. Sin Internet queda pendiente y se reintenta solo en cada ciclo.
@@ -141,6 +141,38 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
     if (!r.ok || !j || !j.sub) return { ok: false, err: (j && j.error) || 'El servidor no pudo cambiar la dirección (' + r.status + ').' };
     if (token() === t) setCfg({ nube: { ...conf(), panel: String(j.panel || '') } });
     return { ok: true, sub: j.sub, anterior: j.anterior, panel: j.panel, aliasHasta: j.aliasHasta };
+  }
+  // ---- Cuenta de varios locales (la crea y la administra el dueño; el servidor valida todo) ----
+  const guardarCuenta = j => setCfg({ nube: { ...conf(), cuenta: { nombre: String(j.cuenta.nombre || ''), panel: String(j.cuenta.panel || '') } } });
+  async function pedirCuenta(url, ruta, cuerpo, tok) {
+    let r; try { r = await enviar(url + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(cuerpo) }); }
+    catch (x) { return { err: 'Sin conexión con el servidor. Probá de nuevo cuando haya Internet.' }; }
+    let j = null; try { j = await r.json(); } catch (x) {}
+    return r.ok && j && (j.cuenta || j.ok) ? { j } : { err: (j && j.error) || 'El servidor no pudo completar el pedido (' + r.status + ').' };
+  }
+  // Convierte este local en el primero de una cuenta nueva. El dueño entra a la cuenta con la clave actual del panel de este local.
+  async function convertirEnCuenta(nombre, local) {
+    const c = conf(), t = token(); if (!c.url || !t) return { ok: false, err: 'Primero creá o conectá tu panel' };
+    const r = await pedirCuenta(c.url, '/cuenta-instalacion', { nombre, local }, t); if (r.err) return { ok: false, err: r.err };
+    if (token() === t) guardarCuenta(r.j); return { ok: true, cuenta: r.j.cuenta };
+  }
+  // El administrador de este local lo saca de la cuenta: el servidor borra la pertenencia (no toca ningún dato del local) y avisa en la cuenta.
+  async function salirDeLaCuenta() {
+    const c = conf(), t = token(); if (!c.url || !t) return { ok: false, err: 'Primero creá o conectá tu panel' };
+    const r = await pedirCuenta(c.url, '/desvincular-instalacion', {}, t); if (r.err) return { ok: false, err: r.err };
+    if (token() === t) { const n = { ...conf() }; delete n.cuenta; setCfg({ nube: n }); }
+    return { ok: true };
+  }
+  // Une este local a la cuenta de un dueño con el código que él generó en su panel. Si esta PC todavía no tiene panel, se crea el del local nuevo.
+  async function unirALaCuenta(codigo, local) {
+    const c = conf(), t = token();
+    if (t && c.url) { const r = await pedirCuenta(c.url, '/vincular', { codigo, local }, t); if (r.err) return { ok: false, err: r.err }; if (token() === t) guardarCuenta(r.j); return { ok: true, cuenta: r.j.cuenta }; }
+    if (!urlOk(servidor)) return { ok: false, err: 'Este programa no tiene configurado el servidor del panel' };
+    const url = servidor.replace(/\/+$/, ''), r = await pedirCuenta(url, '/vincular', { codigo, local }); if (r.err) return { ok: false, err: r.err };
+    if (!r.j.token) return { ok: false, err: 'El servidor no devolvió los datos del local' };
+    setCfg({ nube: { url, token: proteger(r.j.token), clave: proteger(r.j.clave), panel: String(r.j.panel || ''), activo: true, cuenta: { nombre: String(r.j.cuenta.nombre || ''), panel: String(r.j.cuenta.panel || '') } } });
+    est = { ultima: null, error: '', intento: null }; reiniciar(); detener(); iniciar();
+    return { ok: true, cuenta: r.j.cuenta };
   }
   function configurar({ url, token: t, panel }) {
     url = String(url || '').trim().replace(/\/+$/, ''); t = String(t || '').trim();
@@ -248,6 +280,6 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
   function detener() { if (timer) { cancelar(timer); timer = null; } if (espera) { noEsperar(espera); espera = null; } if (timerC) { noEsperar(timerC); timerC = null; } }
   // Dirección y clave de instalación para que el programa mande avisos al servidor (incidentes.js). Solo para el proceso principal.
   const credenciales = () => { const c = conf(), t = token(); return c.url && t && urlOk(c.url) ? { url: c.url, token: t } : null; };
-  return { estado, credenciales, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave, cambiarDireccion };
+  return { estado, credenciales, configurar, activar, quitar, sincronizar, avisar, reintentarYa, consultar, iniciar, detener, registrar, clave, cambiarClave, cambiarDireccion, convertirEnCuenta, unirALaCuenta, salirDeLaCuenta };
 }
 module.exports = crear; module.exports.proyeccion = proyeccion; module.exports.LATIDO = LATIDO; module.exports.errorClave = errorClave;
