@@ -2,14 +2,9 @@
 // ida y vuelta sin pérdida, no mutar, canarios, manipulación, idempotencia, composición en cualquier orden, claves disjuntas,
 // entradas hostiles, quien tiene el permiso no se ve afectado y un recorrido completo por perfil de usuario.
 const assert = require('assert');
-const costos = require('../permisos-costos'), horarios = require('../permisos-horarios'), cajas = require('../permisos-cajas');
-// Hasta que exista portero.js, las reglas se arman acá con los módulos actuales (mismo contrato: id, toca, ocultar, restaurar).
-const REGLAS = [
-  { id: 'costos', toca: ['prods', 'sales', 'desv', 'orders', 'recepciones', 'ajustes'], ocultar: (db) => costos.ocultar(db), restaurar: (p, n) => costos.restaurar(p, n) },
-  { id: 'horarios', toca: ['horarios'], ocultar: (db, u) => horarios.ocultar(db, u), restaurar: (p, n) => horarios.restaurar(p, n) },
-  { id: 'cajas', toca: ['cajas'], ocultar: (db, u) => cajas.ocultar(db, u), restaurar: (p, n, u) => cajas.restaurar(p, n, u) }
-];
-const U = { id: 2, user: 'luis' };   // el empleado: dueño de la caja 1 y de su fila de horarios
+const { crearPortero, reglas } = require('../portero');
+// Las reglas reales del portero; los casos de abajo las llaman con (db, usuario) y acá se pasan a la forma (db, ctx).
+const REGLAS = reglas.map(r => ({ ...r, ocultar: (db, u) => r.ocultar(db, { usuario: u }), restaurar: (p, n, u) => r.restaurar(p, n, { usuario: u }) }));const U = { id: 2, user: 'luis' };   // el empleado: dueño de la caja 1 y de su fila de horarios
 const copia = o => JSON.parse(JSON.stringify(o));
 const congelar = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(congelar); } return o; };
 const db = () => ({
@@ -69,4 +64,23 @@ for (const [nombre, ids] of Object.entries(PERFILES)) {
   REGLAS.forEach(r => CASOS[r.id].canarios.forEach(k => assert.strictEqual(JSON.stringify(vista).includes(k), !ids.includes(r.id), nombre + ': ' + r.id + ' / ' + k)));
   assert.deepStrictEqual(devolver(reglas, db(), vista), db(), nombre + ': guardar lo que se vio no pierde nada');
 }
+// El portero mismo: quién queda alcanzado por cada regla, el orden (restaurar al revés) y los errores cerrados.
+const PERMISOS = { dueño: ['costos.ver', 'horarios.editar', 'caja.ver'], 'gerente sin costos': ['horarios.editar', 'caja.ver'], 'empleado con costos': ['margenes.ver'], empleado: [] };
+const usr = { habilitado: () => true, tiene: (q, m, a) => q.permisos.includes(m + '.' + a) };
+const quien = nombre => ({ ...U, permisos: PERMISOS[nombre] });
+const P = crearPortero({ usr }), texto = JSON.stringify(db());
+assert.strictEqual(P.entregar(quien('dueño'), texto), texto, 'el dueño recibe el texto tal cual');
+assert.strictEqual(crearPortero({ usr: { ...usr, habilitado: () => false } }).entregar(quien('empleado'), texto), texto, 'sin usuarios activados no se toca nada');
+for (const [nombre, ids] of Object.entries({ 'gerente sin costos': ['costos'], 'empleado con costos': ['horarios', 'cajas'], empleado: ['costos', 'horarios', 'cajas'] })) {
+  const q = quien(nombre), vista = P.entregar(q, texto);
+  assert.deepStrictEqual(JSON.parse(vista), aplicar(REGLAS.filter(r => ids.includes(r.id)), db()), nombre + ': entregar = reglas que le tocan');
+  const ok = P.aceptar(q, vista, () => texto); assert(ok.ok); assert.deepStrictEqual(JSON.parse(ok.texto), db(), nombre + ': aceptar devuelve lo que no vio');
+}
+assert.deepStrictEqual(P.aceptar(quien('dueño'), 'tal cual', () => assert.fail('no lee el disco si no hace falta')), { ok: true, texto: 'tal cual' });
+assert.strictEqual(P.entregar(quien('empleado'), '{roto'), '', 'cargar con datos rotos: cerrado');
+assert.deepStrictEqual(P.aceptar(quien('empleado'), '{roto', texto), { ok: false, err: 'datos inválidos' }, 'guardar con datos rotos: se rechaza');
+const orden = []; const espia = id => ({ id, permiso: ['x', 'y'], toca: [id], ocultar: d => { orden.push('o' + id); return d; }, restaurar: (p, n) => { orden.push('r' + id); return n; } });
+const P3 = crearPortero({ usr, reglas: [espia('a'), espia('b'), espia('c')] }); P3.entregar(quien('empleado'), '{}'); P3.aceptar(quien('empleado'), '{}', '{}');
+assert.deepStrictEqual(orden, ['oa', 'ob', 'oc', 'rc', 'rb', 'ra'], 'ocultar en orden, restaurar al revés');
+assert.deepStrictEqual(crearPortero({ usr, reglas: [{ ...espia('f'), permiso: tiene => tiene('caja', 'ver') }] }).aceptar(quien('dueño'), '{"a":1}', '{}'), { ok: true, texto: '{"a":1}' }, 'permiso como función');
 console.log('portero-reglas: ok'); process.exit(0);
