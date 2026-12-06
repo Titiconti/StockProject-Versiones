@@ -32,6 +32,7 @@ const FINOS = {
   descuentos: { nombre: 'Aplicar descuentos', acciones: ['crear'] },
   devoluciones: { nombre: 'Devoluciones en efectivo', acciones: ['crear'] },
   anulacion: { nombre: 'Anular (crear) y corregir (editar) ventas', acciones: ['crear', 'editar'] },
+  gustos: { nombre: 'Eliminar gustos de heladería (solo administrador)', acciones: ['eliminar'] },
   caja: { nombre: 'Caja: ver arqueo (ver), operar (crear), corregir cierres (editar)', acciones: ['ver', 'crear', 'editar'] }
 };
 const HEREDA = { proveedores: { ver: ['pedidos', 'ver'], editar: ['pedidos', 'crear'] }, precios: { editar: ['productos', 'editar'] }, descuentos: { crear: ['ventas', 'crear'] }, devoluciones: { crear: ['ventas', 'crear'] }, anulacion: { crear: ['ventas', 'eliminar'], editar: ['ventas', 'eliminar'] }, caja: { crear: ['ventas', 'crear'] } };   // caja.ver y caja.editar no se heredan: solo admin y gerente
@@ -43,6 +44,7 @@ function tiene(u, modulo, accion = 'ver') {
   if (!u || !u.activo) return false;
   const k = modulo + '.' + accion;
   if ((u.deny || []).includes(k)) return false;
+  if (k === 'gustos.eliminar') return u.rol === 'admin';   // borrar gustos es solo del dueño/administrador: ni el gerente ni un permiso extra lo cambian
   if (esFino(k)) {
     if (ROLES_PLENOS.includes(u.rol) || (u.extra || []).includes(k)) return true;
     const h = (HEREDA[modulo] || {})[accion];

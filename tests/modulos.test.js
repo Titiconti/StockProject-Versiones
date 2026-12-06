@@ -39,7 +39,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), { 
     assert.deepStrictEqual(der.slice().sort(), esperado(peso, hel), rubro + ': mismos módulos que se ven hoy (peso ' + peso + ', heladería ' + hel + ')');
     assert(M.validarModulos(der).ok, rubro + ': la lista derivada es válida'); assert.deepStrictEqual(der, M.modulosDesdeCaps(caps, rubro), 'estable'); assert(!der.includes('delivery'));
     // las pantallas del rubro siguen siendo las de hoy: heladería solo en heladería
-    assert.strictEqual(ev(`navVis('hl')`), hel, rubro + ': pantalla Heladería'); return der;
+    assert.strictEqual(ev('HL.on()'), hel, rubro + ': heladería activa'); return der;
   };
   const porRubro = {}; rubros.forEach(r => { porRubro[r] = mismos(r); });
   assert(porRubro.heladeria.includes('heladeria') && porRubro.heladeria.includes('peso'), 'heladería: módulo y peso'); assert(!porRubro.almacen.includes('heladeria') && porRubro.almacen.includes('peso'), 'almacén: peso sin heladería');

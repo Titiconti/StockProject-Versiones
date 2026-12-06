@@ -9,7 +9,7 @@ const assert = require('assert'), { web } = require('./helpers');
   assert(ev("HL.nuevoGusto('Chocolate','2').ok") && ev("HL.nuevoGusto('Limón','0,5').ok") && ev("HL.nuevoGusto('Frutilla','1,5').ok"));
   ev(`db.prods.find(p=>p.name==='Chocolate').cost=500`);   // un costo cargado a un gusto no puede inflar el valor del inventario
   ev(`['Paleta bombón',100,40,20,5],['Agua mineral',200,90,3,5],['Cucurucho (envase)',10,5,50,10]`.length && `(()=>{[['Paleta bombón',1500,600,20,5],['Agua mineral',2000,900,3,5],['Cucurucho (envase)',0,50,50,10]].forEach(([name,price,cost,qty,min])=>{const p={id:db.nid++,name,code:'',price,cost,min,cat:name.startsWith('Cucu')?'Envases':'Varios',lots:[]};db.prods.push(p);addLot(p,'L',qty,'')});draw()})()`);
-  ev(`HL.nuevoTamano('1/4 kg',4000)`); ev(`db.prods.push({id:db.nid++,name:'Promo helado + agua',code:'',price:3000,cost:0,min:0,tipo:'promo',lots:[]});draw()`);
+  ev(`db.prods.push({id:db.nid++,name:'1/4 kg',code:'',price:4000,cost:0,min:0,cat:'Granel',sinStock:true,lots:[]})`); ev(`db.prods.push({id:db.nid++,name:'Promo helado + agua',code:'',price:3000,cost:0,min:0,tipo:'promo',lots:[]});draw()`);
 
   // 1) dos secciones con título; empieza en Gustos
   tab('i'); const I = $('#i'); assert(!$('#hl_tabs').classList.contains('hide'), 'pestañas visibles con rubro heladería');
@@ -18,9 +18,9 @@ const assert = require('assert'), { web } = require('./helpers');
   assert.deepStrictEqual(gustos().sort(), ['Chocolate', 'Frutilla', 'Limón']); assert(/3 gustos · 4 baldes en total/.test(txt('#hl_cnt')), txt('#hl_cnt'));
   assert(/Chocolate\s*2 baldes/.test(txt('#hl_ib')) && /Frutilla\s*1,5 baldes/.test(txt('#hl_ib')) && !/\bkg\b|gramos/.test(txt('#hl_ib')), 'conteo por balde');
 
-  // 2) la tabla de productos no tiene gustos (ni tamaños ni promos)
+  // 2) la tabla de productos no tiene gustos ni promos (los productos Granel sí: se venden)
   const F = filas().join('|'); assert(/Paleta bombón/.test(F) && /Agua mineral/.test(F) && /Cucurucho \(envase\)/.test(F), 'productos y envases');
-  assert(!/Chocolate|Limón|Frutilla|1\/4 kg|Promo/.test(F), 'sin gustos, tamaños ni promos en la tabla: ' + F);
+  assert(!/Chocolate|Limón|Frutilla|Promo/.test(F) && /1\/4 kg/.test(F), 'sin gustos ni promos y con el Granel en la tabla: ' + F);
   assert(!/Paleta|Agua|Cucurucho/.test(txt('#hl_ib')), 'y los productos no están en la lista de gustos');
 
   // 3) cada sección tiene su búsqueda y su filtro

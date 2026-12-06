@@ -9,8 +9,7 @@ VCAT.cat=VCAT.leer(VCAT.K,'');VCAT.modo=VCAT.leer(VCAT.KM,'plano')==='grupo'?'gr
 VCAT.clave=p=>norm(String(p.cat||'').trim());
 VCAT.nombre=p=>String(p.cat||'').trim()||VCAT.SIN;
 // Lo que se puede vender desde la cuadrícula (la misma regla de siempre: sin gustos sin precio, sin lo propio de otro rubro, sin envases que se venden por tamaño).
-VCAT.base=()=>{const env=new Set(db.prods.filter(t=>t.tipo==='tamano'&&t.env!=null).map(t=>t.env));
-  return db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&!(p.balde>0&&!(p.price>0))&&!(!(p.price>0)&&env.has(p.id)))};
+VCAT.base=()=>db.prods.filter(p=>!(typeof HL!=='undefined'&&HL.fuera(p))&&!(p.balde>0&&!(p.price>0))&&!(p.envase&&!(p.price>0)));
 // Cuántas veces se vendió cada producto (líneas de venta): una pasada por las ventas, guardada hasta que cambien.
 VCAT._v=null;VCAT.vendidos=()=>{if(!VCAT._v||VCAT._v.db!==db||VCAT._v.n!==db.sales.length){const m=new Map();db.sales.forEach(s=>{if(s.void)return;(s.items||[]).forEach(i=>m.set(i.id,(m.get(i.id)||0)+1))});VCAT._v={db,n:db.sales.length,m}}return VCAT._v.m};
 // Grupos: [{k, n (nombre), items, vendidas}] en el orden elegido; "Sin categoría" siempre al final.

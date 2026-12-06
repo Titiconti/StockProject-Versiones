@@ -53,6 +53,7 @@ function productos(o, a) {
     if (p.balde != null && (!num(p.balde) || p.balde <= 0 || p.balde > 100)) return 'Balde inválido en ' + nom(p);
     if (p.tipo != null && p.tipo !== 'tamano' && p.tipo !== 'promo') return 'Tipo de producto inválido en ' + nom(p);
     if (p.tipo === 'promo' && (!Array.isArray(p.comp) || !p.comp.length || p.comp.some(c => !c || !Number.isFinite(c.id) || !num(c.q) || c.q <= 0 || c.id === p.id))) return 'La promo ' + nom(p) + ' necesita componentes con cantidad';
+    if (p.env != null && !num(p.env)) return 'Envase inválido en ' + nom(p);
     if (p.minimo != null && (!num(p.minimo) || p.minimo < 0)) return 'Cantidad mínima inválida en ' + nom(p);
     if (p.garantia != null && (!Number.isInteger(p.garantia) || p.garantia < 0 || p.garantia > 240)) return 'Garantía inválida en ' + nom(p);
     if (p.padre != null) {
