@@ -3308,6 +3308,10 @@ FA.avisosLista=()=>{if(!FA.ok()||!FA.e||!FA.e.listo)return[];const o=[],p=FA.pen
   if(nc.length)o.push({t:'comprobantes',k:'fn'+nc.length,cls:'out',txt:`${nc.length} ${nc.length===1?'factura tiene una devolución y necesita':'facturas tienen devoluciones y necesitan'} nota de crédito.`,ir:'cpb'});
   if(er.length)o.push({t:'comprobantes',k:'fe'+er.length,cls:'out',txt:`${er.length} ${er.length===1?'factura con error':'facturas con error'}: revisá el motivo en Comprobantes.`,ir:'cpb'});return o};
 if(typeof AV!=='undefined')AV.TIPOS.comprobantes='Comprobantes sin emitir';
+// ARCA en uso = conectada y lista (con ARCA lista se facturan todos los medios). Comprobantes también se ve si ya hay papeles fiscales en el historial.
+FA.activa=()=>!!(FA.ok()&&FA.e&&FA.e.listo);
+FA.usa=()=>FA.activa()||db.sales.some(s=>s.fe||s.fp||(s.ncs&&s.ncs.length));
+MODS.push(()=>{const c=$('#cfa');if(c)c.closest('div').classList.toggle('hide',!FA.activa())});   // "Facturarle siempre" del cliente: solo con ARCA (el valor guardado no se toca)
 
 // ---- Pantallas (solo en el programa de escritorio) ----
 if(FA.ok()){
@@ -3324,6 +3328,8 @@ if(FA.ok()){
   $('#masmenu').insertAdjacentHTML('beforeend','<button data-t="cpb">Comprobantes</button>');
   {const b=$('#masmenu button[data-t="cpb"]');b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('nav button').map(x=>x.dataset.t).forEach(s=>$('#'+s)&&$('#'+s).classList.toggle('hide',s!=='cpb'));$('#masmenu').classList.add('hide');masRefresh();draw()}}
   MODT.cpb='ventas';if(typeof CF!=='undefined'&&CF.NAVN)CF.NAVN.cpb='Comprobantes';
+  {const r0=relevante;relevante=t=>t==='cpb'?FA.usa():r0(t)}
+  MODS.push(()=>{const b=$('#masmenu button[data-t="cpb"]'),v=navVis('cpb');if(b&&b.classList.contains('hide')===v){b.classList.toggle('hide',!v);masRefresh()}});
   FA.tagEst={emitida:'<span class="tag">Emitida</span>',pendiente:'<span class="tag low">Pendiente</span>',error:'<span class="tag out">Con error</span>'};
   FA.fechaHora=d=>new Date(d).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
   FA.filaF=s=>{const st=FA.estadoDe(s),det=st==='emitida'?esc(FA.nombre(s.fe))+' · CAE '+esc(s.fe.cae)+(FA.requiereNC(s)?' <span class="tag out">Requiere nota de crédito</span>':''):st==='error'?esc(s.fe.err||'ARCA rechazó el comprobante'):(FA.vencida(s)?'<b style="color:var(--bad)">Plazo vencido</b> · ':'')+(s.fp?(s.fp.cuando==='al_cierre'?'Se factura al cierre del día':'Hasta el '+new Date(s.fp.limite).toLocaleDateString('es-AR')):'Sin conexión con ARCA: se reintenta sola'),
