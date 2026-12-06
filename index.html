@@ -377,17 +377,10 @@ $('#rec').oninput=$('#pay').onchange=drawCart;
 $('#cart').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id;
 const p=db.prods.find(x=>x.id==id);if(b.dataset.a==='e')return PX.elegir(p,true);if(b.dataset.a==='pv')return PS.pedirPrecioVenta(p);if(b.dataset.a==='+')add(id);else{if(esPeso(p)||esSerie(p)||--cart[id]<=0){delete cart[id];delete cartSer[id];delete cartImp[id]}drawCart()}};
 $('#vaciar').onclick=()=>{cart={};cartSer={};cartImp={};$('#rec').value='';drawCart()};
-$('#cobrar').onclick=()=>{const pay=$('#pay').value;if(typeof CJ!=='undefined'&&!CJ.puedeVender()){CJ.formAbrir('Para cobrar tiene que haber una caja abierta.');return toast('Abrí la caja antes de cobrar')}if(pay==='Cuenta corriente'&&!cl$(clId))return toast('Elegí un cliente para vender en cuenta corriente');
-if(pay==='Efectivo'&&cartTotal()>0){const r=parseFloat($('#rec').value),t=cartTotal(),m=r>0&&r<t-0.005?'El recibido es menor que el total: faltan '+fmt(t-r)+'.':'';if(m){const e=$('#recerr');e.textContent=m;e.classList.remove('hide');$('#rec').focus();return}}   // efectivo: el recibido es opcional (vacío = se cobra igual, sin vuelto); si se escribe, tiene que alcanzar
-for(const id of Object.keys(cart)){const p=db.prods.find(x=>x.id==id);if(sinPrecio(p))return toast(AVISO_SIN_PRECIO(p.name));if(p&&p.minimo&&!esPeso(p)&&cart[id]<p.minimo)return toast(p.name+': la compra mínima es de '+p.minimo+' unidades');if(p&&esSerie(p)&&!PX.serieOk(p,cartSer[id],cart[id]))return toast(p.name+': revisá los números de serie elegidos')}
-for(const id of Object.keys(cart)){const p=db.prods.find(x=>x.id==id);if(!p||!(cart[id]>0)||cart[id]>avail(p)){const n=p?p.name:'un producto';cleanCart();drawCart();drawProds();return toast('Cambió el stock vendible de '+n+' (sin stock o lote vencido): revisá la venta antes de cobrar')}}   // nunca se registra una venta con un descuento de stock incompleto
-
-if(typeof MP!=='undefined'&&MP.paso(pay,cartTotal(),()=>$('#cobrar').click()))return;
-const c=cl$(clId),dsc=cdisc(),total=cartTotal(),items=Object.keys(cart).map(id=>{const p=db.prods.find(x=>x.id==id),q=cart[id],lots=esSerie(p)?PX.sellSerie(p,cartSer[id]):sell(p,q),it={id:p.id,name:p.name,qty:esPeso(p)?q/1000:q,price:precioUnit(p,q),lp:p.price,cost:esPeso(p)?Math.round((p.cost||0)*100)/100:(p.cost||0),lots,tot:lineaTotal(p,q)};
-if(esPeso(p)){it.g=q;it.u='kg';if(cartImp[p.id]&&cartImp[p.id].g===q)it.porImporte=true}if(esSerie(p)){it.series=lots.map(l=>l.n);if(p.garantia){const d=new Date();d.setMonth(d.getMonth()+p.garantia);it.garantiaHasta=ld(d)}}if(p.cat)it.cat=p.cat;if(typeof PS!=='undefined'&&PS.ov[p.id]){it.ov=true;it.motivo=PS.ov[p.id].motivo;it.pl=precioLista(p,q)}return it});
-const sale={id:db.sid++,date:new Date().toISOString(),items,total,pay};if(c){sale.cid=c.id;sale.cname=c.name;sale.disc=dsc}if(typeof CJ!=='undefined')CJ.tag(sale);sale.user=quien();if(typeof MP!=='undefined')MP.marcar(sale);if(pay==='Efectivo'){const rc=parseFloat($('#rec').value);if(rc>0)sale.rec=rc}
-db.sales.push(sale);save();cart={};cartSer={};cartImp={};if(typeof PS!=='undefined')PS.ov={};$('#rec').value='';clId=null;$('#cl').value='';
-if(typeof FA!=='undefined')FA.alCobrar(sale);   // facturación electrónica automática (según la configuración de ARCA)
+$('#cobrar').onclick=()=>{const pay=$('#pay').value,carrito=Object.keys(cart).map(id=>({id,q:cart[id],imp:cartImp[id],series:cartSer[id],ov:typeof PS!=='undefined'?PS.ov[id]:undefined}));
+const r=Motor.vender(carrito,{medio:pay,recibido:parseFloat($('#rec').value)},{cliente:clId,usuario:quien(),caja:typeof CJ!=='undefined'&&CJ.abierta()?CJ.abierta().id:undefined,guardar:save,reintentar:()=>$('#cobrar').click()});
+if(!r.ok){if(r.espera)return;if(r.accion)r.accion();if(r.codigo==='RECIBIDO_CORTO'){const e=$('#recerr');e.textContent=r.err;e.classList.remove('hide');$('#rec').focus();return}if(r.codigo==='STOCK'){cleanCart();drawCart();drawProds()}return toast(r.err)}
+const sale=r.venta,c=r.cliente,total=r.total;cart={};cartSer={};cartImp={};if(typeof PS!=='undefined')PS.ov={};$('#rec').value='';clId=null;$('#cl').value='';
 toast('Venta registrada: '+fmt(total)+(c?' · '+c.name+(pay==='Cuenta corriente'?' (a cuenta)':''):''));draw();if($('#prt').checked)printTicket(sale)};
 let lastH='';
 let lastS=null;
@@ -1820,6 +1813,72 @@ CT.precios=despues=>{if(!UT.chk('productos','editar')||$('#ctpr'))return;
   MODS.push(()=>{const b=$('#ct_bar');if(!b)return;b.style.display=CT.hay()?'flex':'none';const n=CT.sinPrecio().length,p=$('#ct_pr');p.classList.toggle('hide',!n);p.textContent=n===1?'Ponerle precio al producto sin precio':`Ponerles precio a los ${n} sin precio`})}}
 </script>
 <script>
+// ===== Motor de ventas (v5.9.x): vender() sin pantalla =====
+// Hace lo que hacía #cobrar.onclick, en el mismo orden: validar → (esperar un pago externo) → descontar stock → armar la venta → guardar → avisar.
+// No toca el DOM: la pantalla lee el formulario, llama al motor y muestra el resultado. Se prueba en Node con un `env` de mentira (tests/motor-ventas.test.js).
+// Eventos (en el orden en que se registran):
+//   'antes-de-cobrar'(carrito,pago,ctx)  puerta: devuelve null o { err, codigo?, accion? } (frena; `accion` la corre la pantalla solo al cobrar de verdad)
+//   'pago-externo'(carrito,pago,ctx,total)  puerta: devuelve { espera:true } si el cobro sigue en otro lado (Mercado Pago); vuelve a llamar a vender() al aprobarse
+//   'armando-venta'(venta,ctx,pago)      anotación previa a guardar: puede completar campos de la venta (marca de Mercado Pago)
+//   'venta-guardada'(venta)              después de guardar: facturar, etc. Un error acá nunca deshace la venta
+//   'caja-cerrada'(caja)                 después de cerrar una caja
+// carrito: [{ id, q, imp?, series?, ov? }] (q en unidad de stock: gramos si es por peso) · pago: { medio, recibido? } · ctx: { cliente?, usuario, caja?, guardar() }
+const MV = {
+  crear(env) {
+    const gan = {}, on = (e, f) => { (gan[e] = gan[e] || []).push(f); return () => { gan[e] = gan[e].filter(x => x !== f); }; };
+    const correr = (e, ...a) => { for (const f of gan[e] || []) { const r = f(...a); if (r) return r; } return null; };
+    const emit = (e, ...a) => { for (const f of gan[e] || []) { try { f(...a); } catch (x) { /* una anotación que falla no pierde la venta */ } } };
+    const no = (codigo, err, accion) => ({ ok: false, codigo, err, ...(accion ? { accion } : {}) });
+    function revisar(carrito, pago, ctx) {
+      const g = correr('antes-de-cobrar', carrito, pago, ctx); if (g) return no(g.codigo || 'PUERTA', g.err, g.accion);
+      if (pago.medio === 'Cuenta corriente' && !env.cliente(ctx.cliente)) return no('CLIENTE', 'Elegí un cliente para vender en cuenta corriente');
+      const t = env.total();
+      if (pago.medio === 'Efectivo' && t > 0) { const r = pago.recibido; if (r > 0 && r < t - 0.005) return no('RECIBIDO_CORTO', 'El recibido es menor que el total: faltan ' + env.fmt(t - r) + '.'); }   // el recibido es opcional (vacío = sin vuelto); si se escribe, tiene que alcanzar
+      for (const l of carrito) {
+        const p = env.prod(l.id);
+        if (env.sinPrecio(p)) return no('PRECIO', env.avisoSinPrecio(p.name));
+        if (p && p.minimo && !env.esPeso(p) && l.q < p.minimo) return no('MINIMO', p.name + ': la compra mínima es de ' + p.minimo + ' unidades');
+        if (p && env.esSerie(p) && !env.serieOk(p, l.series, l.q)) return no('SERIE', p.name + ': revisá los números de serie elegidos');
+      }
+      for (const l of carrito) { const p = env.prod(l.id); if (!p || !(l.q > 0) || l.q > env.avail(p)) return no('STOCK', 'Cambió el stock vendible de ' + (p ? p.name : 'un producto') + ' (sin stock o lote vencido): revisá la venta antes de cobrar'); }   // nunca se registra una venta con un descuento de stock incompleto
+      return { ok: true };
+    }
+    function vender(carrito, pago, ctx) {
+      const r = revisar(carrito, pago, ctx); if (!r.ok) return r;
+      if (correr('pago-externo', carrito, pago, ctx, env.total())) return { ok: false, codigo: 'ESPERA', espera: true };
+      const db = env.db(), c = env.cliente(ctx.cliente), dsc = env.descuento(), total = env.total();
+      const items = carrito.map(l => {
+        const p = env.prod(l.id), q = l.q, lots = env.esSerie(p) ? env.sellSerie(p, l.series) : env.sell(p, q), esP = env.esPeso(p);
+        const it = { id: p.id, name: p.name, qty: esP ? q / 1000 : q, price: env.precio(p, q), lp: p.price, cost: esP ? Math.round((p.cost || 0) * 100) / 100 : (p.cost || 0), lots, tot: env.linea(p, q) };
+        if (esP) { it.g = q; it.u = 'kg'; if (l.imp && l.imp.g === q) it.porImporte = true; }
+        if (env.esSerie(p)) { it.series = lots.map(x => x.n); if (p.garantia) it.garantiaHasta = env.garantiaHasta(p.garantia); }
+        if (p.cat) it.cat = p.cat;
+        if (l.ov) { it.ov = true; it.motivo = l.ov.motivo; it.pl = env.precioLista(p, q); }
+        return it;
+      });
+      const venta = { id: db.sid++, date: env.ahora(), items, total, pay: pago.medio };
+      if (c) { venta.cid = c.id; venta.cname = c.name; venta.disc = dsc; }
+      if (ctx.caja != null) venta.caja = ctx.caja;
+      venta.user = ctx.usuario;
+      emit('armando-venta', venta, ctx, pago);
+      if (pago.medio === 'Efectivo' && pago.recibido > 0) venta.rec = pago.recibido;
+      db.sales.push(venta); ctx.guardar();   // guardar ANTES de avisar a nadie (facturar, imprimir): nunca se factura una venta que no está en disco
+      emit('venta-guardada', venta);
+      return { ok: true, venta, cliente: c, total };
+    }
+    return { revisar, vender, on, emit };
+  }
+};
+if (typeof module !== 'undefined') module.exports = MV;
+if (typeof document !== 'undefined') {
+  var Motor = MV.crear({
+    db: () => db, prod: id => db.prods.find(x => x.id == id), cliente: id => cl$(id), total: () => cartTotal(), fmt: n => fmt(n), descuento: () => cdisc(), ahora: () => new Date().toISOString(),
+    sinPrecio, avisoSinPrecio: n => AVISO_SIN_PRECIO(n), esPeso, esSerie, serieOk: (p, s, q) => PX.serieOk(p, s, q), avail, sell, sellSerie: (p, s) => PX.sellSerie(p, s),
+    precio: (p, q) => precioUnit(p, q), linea: (p, q) => lineaTotal(p, q), precioLista: (p, q) => precioLista(p, q), garantiaHasta: m => { const d = new Date(); d.setMonth(d.getMonth() + m); return ld(d); }
+  });
+}
+</script>
+<script>
 // ===== Caja: apertura, movimientos, cierre por turno e historial (v3.0.0, fase 1) =====
 // Reglas:
 //  - Cada usuario abre su propia caja (sin usuarios activados hay una sola caja compartida).
@@ -1889,7 +1948,8 @@ CJ.mov=(t,monto,motivo,tipo)=>{const c=CJ.abierta();if(!c)return{err:'No hay una
 CJ.cerrar=(contado,nota,c=CJ.abierta(),extra={})=>{if(!c)return{err:'No hay una caja abierta'};if(contado===''||contado==null)return{err:'Ingresá el dinero contado'};contado=CJ.num(contado);if(!isFinite(contado))return{err:CJ.ERR};contado=CJ.r2(contado);if(contado<0)return{err:'El dinero contado no puede ser negativo'};const k=CJ.calc(c),dif=CJ.r2(contado-k.esperado);nota=String(nota||'').trim();
   let retiro=0;if(extra.retiro!==''&&extra.retiro!=null){retiro=CJ.num(extra.retiro);if(!isFinite(retiro)||retiro<0)return{err:'El retiro: '+CJ.ERR};retiro=CJ.r2(retiro);if(retiro>contado+0.005)return{err:'No podés retirar más de lo contado ('+fmt(contado)+')'}}
   const aq=CJ.arqueo(c,extra.medios);if(aq.err)return aq;
-  Object.assign(c,{cierre:new Date().toISOString(),contado,dif,notaCierre:nota.slice(0,300),tot:k,cerro:CJ.yo().user,retiro,queda:CJ.r2(k.esperado-retiro),quedaDecl:CJ.r2(contado-retiro)});if(Object.keys(aq.out).length)c.arqueo=aq.out;save();return{ok:true,caja:c}};
+  Object.assign(c,{cierre:new Date().toISOString(),contado,dif,notaCierre:nota.slice(0,300),tot:k,cerro:CJ.yo().user,retiro,queda:CJ.r2(k.esperado-retiro),quedaDecl:CJ.r2(contado-retiro)});if(Object.keys(aq.out).length)c.arqueo=aq.out;save();Motor.emit('caja-cerrada',c);return{ok:true,caja:c}};
+Motor.on('antes-de-cobrar',()=>CJ.puedeVender()?null:{codigo:'SIN_CAJA',err:'Abrí la caja antes de cobrar',accion:()=>CJ.formAbrir('Para cobrar tiene que haber una caja abierta.')});
 // Corrección de un cierre (solo con permiso caja.editar): cambia lo declarado, nunca el esperado, y deja antes/después, quién, cuándo y motivo. Nada se borra.
 CJ.corregir=(id,cam,motivo)=>{if(!CJ.puedeCorregir())return{err:'Tu usuario no puede corregir cierres de caja'};const c=db.cajas.find(x=>x.id===id);if(!c||!c.cierre)return{err:'Esa caja no está cerrada'};motivo=String(motivo||'').trim();if(!motivo)return{err:'Escribí el motivo de la corrección'};
   const lee=(v,ant)=>{if(v===''||v==null)return ant;const n=CJ.num(v);return isFinite(n)&&n>=0?CJ.r2(n):NaN},con=c.queda!=null,esp=c.tot.esperado;
@@ -3035,6 +3095,7 @@ if(MP.ok()){const n=$('#cfg_mp');if(n){n.insertAdjacentHTML('beforeend',`<div cl
     b.disabled=true;er.textContent='Creando…';let r;try{r=await sp.mp.crearCaja({nombre:$('#mp_cn').value,calle:$('#mp_cc1').value,numero:$('#mp_cc2').value,ciudad:$('#mp_cc3').value,provincia:$('#mp_cc4').value,lat:num($('#mp_cla').value),lng:num($('#mp_clo').value)})}catch(x){r={ok:false,err:'No se pudo crear la caja'}}
     b.disabled=false;if(r&&r.ok){er.textContent='';$('#mp_cj').classList.add('hide');toast('Caja QR creada: '+r.posQr);await MP.cargar()}else er.textContent=(r&&r.err)||'No se pudo crear la caja'};
   $('#mp_cc').onclick=MP.conciliar;MODS.push(MP.opciones);MP.cargar()}}
+Motor.on('pago-externo',(c,p,x,t)=>MP.paso(p.medio,t,x.reintentar)?{espera:true}:null);Motor.on('armando-venta',s=>MP.marcar(s));
 </script>
 <script>
 // ===== Facturación electrónica con ARCA (ex AFIP) =====
@@ -3232,7 +3293,7 @@ FA.resumenLote=r=>r.sinArca?'ARCA no está lista: las ventas quedan pendientes d
 // Al cerrar la caja: se factura el lote del día y se avisa de lo que quedó a mano. (Enganche mínimo: no se toca el cierre de caja.)
 FA.alCerrarCaja=async()=>{if(!FA.ok()||!FA.e||!FA.e.listo)return;const dia=UT.hoy();FA.cierreDia.add(dia);const n=FA.pendientes().filter(s=>s.fp.cuando==='manual').length;
   const r=await FA.lote(dia,true);if(r.ok||r.error||r.cortado)toast(FA.resumenLote(r)+(n?` · Quedan ${n} para facturar a mano`:''));else if(n)toast(`Quedan ${n} ventas para facturar a mano (Comprobantes)`)};
-if(typeof CJ!=='undefined'&&CJ.cerrar&&!CJ.cerrar.__fa){const c0=CJ.cerrar;CJ.cerrar=(...a)=>{const r=c0(...a);try{if(r&&!r.err)FA.alCerrarCaja()}catch(e){}return r};CJ.cerrar.__fa=1}
+Motor.on('caja-cerrada',()=>FA.alCerrarCaja());Motor.on('venta-guardada',s=>FA.alCobrar(s));   // facturación electrónica automática (según la configuración de ARCA)
 // Cada minuto: lo que quedó de días anteriores (o de un cierre que se cortó) se retoma solo.
 FA.retomar=async()=>{if(FA.busy||!FA.ok()||!FA.e||!FA.e.listo)return;const hoy=UT.hoy(),dias=[...new Set(FA.pendientes().filter(s=>s.fp.cuando==='al_cierre'&&!(s.fe&&s.fe.estado==='error')).map(s=>UT.dk(s.date)).filter(d=>d<hoy||FA.cierreDia.has(d)))].sort();
   for(const d of dias){const r=await FA.lote(d,true);if(r.cortado||r.ocupado)break}};
