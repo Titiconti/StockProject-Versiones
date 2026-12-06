@@ -1,5 +1,10 @@
 # Novedades de StockProject
 
+## 5.10.1
+- **Heladería:** el 1/4, el 1/2, el 1 kg y el milkshake se venden directo como envase, cada uno con su precio y su stock. El cucurucho se vende suelto, con 1 bocha o con 2 bochas, cada uno con su precio y todos del mismo stock de cucuruchos.
+- **ARCA solo si se usa:** el panel Comprobantes y la opción "Facturarle siempre" aparecen cuando el negocio factura con ARCA (o si ya hay comprobantes emitidos). La configuración de ARCA sigue siempre a mano.
+- **Mercado Pago solo si está conectado:** la opción de cobrar con Mercado Pago aparece únicamente con Mercado Pago conectado.
+
 ## 5.10.0
 - **Heladería más simple:** ya no hay pantalla Heladería. Los tamaños son productos de la categoría **Granel** y cada uno dice qué envase usa (por ejemplo, el cucurucho de 1 y de 2 bochas descuentan del mismo stock de cucuruchos). Los gustos por balde se cargan en Inventario con historial; el empleado puede agregarlos y solo el administrador puede borrarlos. El panel del celular muestra el stock igual que la PC.
 - **Varios locales (primer paso):** desde el panel podés crear tu cuenta de dueño y unir otros locales con un código.
