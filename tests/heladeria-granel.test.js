@@ -41,6 +41,10 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   tab('i'); ev("HL.invTab='p';draw()"); assert(/Cucurucho 1 bocha[\s\S]*10[\s\S]*de Cucurucho \(envase\)/.test(txt('#inv')), 'Inventario muestra el Granel con su envase'); assert(/1\/2 kg[\s\S]*Sin control/.test(txt('#inv')));
   // cucurucho suelto: el envase con precio se vende directo y descuenta su propio stock
   ev(`db.prods.find(p=>p.name==='Cucurucho (envase)').price=1000;draw()`); tab('v'); click(`#prods .p[data-id="${P('Cucurucho (envase)').id}"]`); click('#cobrar'); assert.strictEqual(tot0(P('Cucurucho (envase)')), 9, 'vender el envase solo descuenta uno'); assert(db().sales.some(s => s.total === 1000 && s.items[0].name === 'Cucurucho (envase)'), 'venta del cucurucho suelto');
+  // Lotes de un producto con envase abre los lotes del envase (cargar stock en "2 bochas" va al cucurucho)
+  tab('i'); ev("HL.invTab='p';draw()"); assert.strictEqual($(`#inv [data-e="${P('Cucurucho 2 bochas').id}"]`).parentElement.querySelector('[data-l]').dataset.l, String(P('Cucurucho (envase)').id), 'Lotes del 2 bochas = lotes del cucurucho');
+  // un tamaño viejo "sin control" pasa a controlar stock al marcarlo como envase
+  assert.strictEqual(P('1/2 kg').sinStock, true); tab('p'); ev(`pick(db.prods.find(p=>p.name==='1/2 kg'))`); $('#px_ee').checked = true; click('#fg'); assert(P('1/2 kg').envase && !P('1/2 kg').sinStock, 'marcado como envase controla stock'); assert.strictEqual(ev(`avail(db.prods.find(p=>p.name==='1/2 kg'))`), 0);
 
   // ---- gustos en Inventario: agregar, cargar, historial antes/después ----
   ev("HL.invTab='g';draw()"); set('#hl_gn', 'Chocolate'); set('#hl_gb', '2'); click('#hl_ga'); assert.strictEqual(kg('Chocolate'), 2000, '2 baldes = 2000 milésimas'); assert.strictEqual(P('Chocolate').balde, 1);
