@@ -88,3 +88,4 @@ if(MP.ok()){const n=$('#cfg_mp');if(n){n.insertAdjacentHTML('beforeend',`<div cl
     b.disabled=true;er.textContent='Creando…';let r;try{r=await sp.mp.crearCaja({nombre:$('#mp_cn').value,calle:$('#mp_cc1').value,numero:$('#mp_cc2').value,ciudad:$('#mp_cc3').value,provincia:$('#mp_cc4').value,lat:num($('#mp_cla').value),lng:num($('#mp_clo').value)})}catch(x){r={ok:false,err:'No se pudo crear la caja'}}
     b.disabled=false;if(r&&r.ok){er.textContent='';$('#mp_cj').classList.add('hide');toast('Caja QR creada: '+r.posQr);await MP.cargar()}else er.textContent=(r&&r.err)||'No se pudo crear la caja'};
   $('#mp_cc').onclick=MP.conciliar;MODS.push(MP.opciones);MP.cargar()}}
+Motor.on('pago-externo',(c,p,x,t)=>MP.paso(p.medio,t,x.reintentar)?{espera:true}:null);Motor.on('armando-venta',s=>MP.marcar(s));

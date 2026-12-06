@@ -49,7 +49,7 @@ FA.resumenLote=r=>r.sinArca?'ARCA no está lista: las ventas quedan pendientes d
 // Al cerrar la caja: se factura el lote del día y se avisa de lo que quedó a mano. (Enganche mínimo: no se toca el cierre de caja.)
 FA.alCerrarCaja=async()=>{if(!FA.ok()||!FA.e||!FA.e.listo)return;const dia=UT.hoy();FA.cierreDia.add(dia);const n=FA.pendientes().filter(s=>s.fp.cuando==='manual').length;
   const r=await FA.lote(dia,true);if(r.ok||r.error||r.cortado)toast(FA.resumenLote(r)+(n?` · Quedan ${n} para facturar a mano`:''));else if(n)toast(`Quedan ${n} ventas para facturar a mano (Comprobantes)`)};
-if(typeof CJ!=='undefined'&&CJ.cerrar&&!CJ.cerrar.__fa){const c0=CJ.cerrar;CJ.cerrar=(...a)=>{const r=c0(...a);try{if(r&&!r.err)FA.alCerrarCaja()}catch(e){}return r};CJ.cerrar.__fa=1}
+Motor.on('caja-cerrada',()=>FA.alCerrarCaja());Motor.on('venta-guardada',s=>FA.alCobrar(s));   // facturación electrónica automática (según la configuración de ARCA)
 // Cada minuto: lo que quedó de días anteriores (o de un cierre que se cortó) se retoma solo.
 FA.retomar=async()=>{if(FA.busy||!FA.ok()||!FA.e||!FA.e.listo)return;const hoy=UT.hoy(),dias=[...new Set(FA.pendientes().filter(s=>s.fp.cuando==='al_cierre'&&!(s.fe&&s.fe.estado==='error')).map(s=>UT.dk(s.date)).filter(d=>d<hoy||FA.cierreDia.has(d)))].sort();
   for(const d of dias){const r=await FA.lote(d,true);if(r.cortado||r.ocupado)break}};
