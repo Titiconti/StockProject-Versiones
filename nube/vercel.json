@@ -15,5 +15,5 @@
     { "source": "/:ruta((?!ingesta$|registro$|clave-instalacion$|api/incidente$).*)", "has": [{ "type": "host", "value": "stock-project-versiones.vercel.app" }], "destination": "https://stockprojectapp.vercel.app/:ruta", "permanent": true }
   ],
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index?__ruta=/$1" }],
-  "functions": { "api/index.js": { "includeFiles": "{panel.html,servidor.js,almacen.js,sync.js}", "maxDuration": 15 } }
+  "functions": { "api/index.js": { "includeFiles": "{panel.html,servidor.js,almacen.js,sync.js,buzon.js,pedidos.js}", "maxDuration": 15 } }
 }

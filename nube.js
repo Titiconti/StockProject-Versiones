@@ -87,7 +87,7 @@ function calcCaja(db, c) {
 
 // leer(): texto JSON actual · getCfg()/setCfg(patch): configuración local · proteger/desproteger: cifrado del sistema para la clave.
 // servidor: dirección del servidor del panel que trae el programa (defaults.json > nube). Sirve para el alta automática.
-function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(TIEMPO_ENVIO) }), ahora = () => Date.now(), proteger = s => s, desproteger = s => s, cada = 30000, programar = setInterval, cancelar = clearInterval, esperar = setTimeout, noEsperar = clearTimeout, aplicar = null }) {
+function crear({ leer, getCfg, setCfg, tipos = [], servidor = '', enviar = (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(TIEMPO_ENVIO) }), ahora = () => Date.now(), proteger = s => s, desproteger = s => s, cada = 30000, programar = setInterval, cancelar = clearInterval, esperar = setTimeout, noEsperar = clearTimeout, aplicar = null }) {
   let timer = null, ocupado = false, rehacer = false, est = { ultima: null, error: '', intento: null }, ultEnvio = 0, ultFoto = 0, ultInicio = 0, espera = null;
   // Diferencias: acked = lo último que el servidor confirmó; enVuelo = envío sin confirmar (se repite igual); inst = identifica esta ejecución del programa.
   // Cambios de precio pedidos desde el celular: aplicar(lista) los aplica en el programa y devuelve [{id, estado, motivo}] (null/[] = no pudo, quedan pendientes).
@@ -252,7 +252,8 @@ function crear({ leer, getCfg, setCfg, servidor = '', enviar = (u, o) => fetch(u
     const c = conf(), t = token(); if (!aplicar || consultando || !c.activo || !c.url || !t) return;
     consultando = true;
     try {
-      const r = await enviar(c.url + '/ingesta/pendientes', { method: 'GET', headers: { Authorization: 'Bearer ' + t } });
+      // X-SP-Tipos: los tipos de pedido que este programa sabe aplicar; el servidor solo ofrece esos (un programa viejo no manda la cabecera y recibe los de siempre).
+      const r = await enviar(c.url + '/ingesta/pendientes', { method: 'GET', headers: { Authorization: 'Bearer ' + t, ...(tipos.length ? { 'X-SP-Tipos': tipos.join(',') } : {}) } });
       if (!r.ok || !r.json) return;
       const j = await r.json(), lista = j && Array.isArray(j.pendientes) ? j.pendientes : []; if (!lista.length) return;
       if (token() !== t) return;   // se cambió de empresa mientras bajaba la lista: esos pedidos son de otro panel
