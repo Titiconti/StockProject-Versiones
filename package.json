@@ -34,6 +34,7 @@
       "incidentes.js",
       "escpos.js",
       "impresion-escpos.js",
+      "buzon-pc.js",
       "precios-remoto.js",
       "cobros-remoto.js",
       "horarios-remoto.js",

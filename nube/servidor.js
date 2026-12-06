@@ -6,7 +6,7 @@
 'use strict';
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { archivos } = require('./almacen');
-const sincro = require('./sync'), { ErrorHttp, CAMPOS_ESTADO, estadoDe, conEstado } = sincro;
+const sincro = require('./sync'), { ErrorHttp, CAMPOS_ESTADO, estadoDe, conEstado } = sincro, { crearBuzon } = require('./buzon'), { TIPOS } = require('./pedidos');
 
 // 3 a 32 caracteres, sin guion en los bordes ni "--" (así tampoco entra "xn--", que es la marca de las direcciones con acentos o símbolos parecidos a letras).
 const SUB_OK = /^(?!.*--)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
@@ -89,6 +89,8 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   const descomprimir = t => t && t.startsWith('gz:') ? zlib.gunzipSync(Buffer.from(t.slice(3), 'base64')).toString('utf8') : t;
   const iso = () => new Date(ahora()).toISOString();
   const datos = sincro.crear({ almacen, K, comprimir, descomprimir, ahora });
+  // Buzón de pedidos (precio, cobro, horario...): lo que el dueño pide desde el celular y la PC aplica. Ver buzon.js y GLOSSARY.md.
+  const buzon = crearBuzon({ almacen, K, ahora, ErrorHttp, baseDe: datos.baseDe, nuevoId: () => 'p_' + crypto.randomBytes(8).toString('hex'), tipos: TIPOS });
   const memoVer = new Map(), MEMO_VER_MS = 10000;
   const verDe = c => sha256(c.id + ':' + (c.ver || 0) + ':' + (c.cmdv || 0)).slice(0, 12);
   const publico = c => ({ id: c.id, nombre: c.nombre, sub: c.sub, activo: c.activo, alta: c.alta, ultimaSync: c.ultimaSync });
@@ -395,8 +397,9 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
   async function pendientes(req, res) {
     if (req.method !== 'GET') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'GET' }); }
     const t = bearer(req); if (!t) return json(res, 401, { error: 'No autorizado' });
-    let p = await datos.pendientes(sha256(t));
-    if (p === null) { const c = await instalacion(req, res); if (!c) return; await datos.iniciarCola(c); p = []; }
+    // X-SP-Tipos: los tipos de pedido que este programa sabe aplicar (sin la cabecera, los de siempre: precio, cobro y horario).
+    let p = await buzon.cola(sha256(t), String(req.headers['x-sp-tipos'] || '').split(',').map(s => s.trim()).filter(Boolean));
+    if (p === null) { const c = await instalacion(req, res); if (!c) return; await buzon.iniciarCola(c); p = []; }
     return json(res, 200, { pendientes: p });
   }
   // POST /ingesta/ack { resultados:[{id, estado:'aplicado'|'rechazado', motivo}] }: la PC confirma (idempotente).
@@ -404,7 +407,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (req.method !== 'POST') { req.resume(); return json(res, 405, { error: 'Método no permitido' }, { Allow: 'POST' }); }
     const c = await instalacion(req, res); if (!c) return;
     const b = await leerJson(req, LIMITE_CHICO);
-    return json(res, 200, await datos.ackCambios(c, b.resultados));
+    return json(res, 200, { ok: true, cambiados: await buzon.confirmar(c, b.resultados) });
   }
 
   // ---------- Cambio de clave desde el programa (token de instalación; la PC ya es dueña del comercio) ----------
@@ -569,21 +572,22 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     if (ruta === '/api/precio') {
       if (!c.activo || !(await sesionDe(req, c))) { req.resume(); return json(res, 401, { error: 'Sesión no válida' }); }
       if (await sumarIntento('precio|' + c.id, 60 * 1000) > PRECIOS_POR_MINUTO) { req.resume(); return json(res, 429, { error: 'Demasiados cambios de precio seguidos. Esperá un minuto.' }); }
-      return json(res, 201, { cambio: await datos.crearCambio(c, await leerJson(req, LIMITE_CHICO), () => 'p_' + crypto.randomBytes(8).toString('hex')) });
+      const r = await buzon.recibir(c, 'precio', await leerJson(req, LIMITE_CHICO));
+      return json(res, r.repetido ? 200 : 201, { cambio: r.pedido, ...(r.repetido ? { repetido: true } : {}) });
     }
     // POST /api/cobro { opId, cid, monto, medio, nota, saldoVisto }: el dueño registra el cobro de una deuda; el celular genera el opId y
     // repetirlo devuelve el mismo pedido. Queda pendiente hasta que la PC lo aplique y lo confirme: acá nunca se baja ninguna deuda.
     if (ruta === '/api/cobro') {
       if (!c.activo || !(await sesionDe(req, c))) { req.resume(); return json(res, 401, { error: 'Sesión no válida' }); }
       if (await sumarIntento('cobro|' + c.id, 60 * 1000) > COBROS_POR_MINUTO) { req.resume(); return json(res, 429, { error: 'Demasiados cobros seguidos. Esperá un minuto.' }); }
-      const r = await datos.crearCobro(c, await leerJson(req, LIMITE_CHICO));
-      return json(res, r.repetido ? 200 : 201, { cobro: r.cobro, repetido: r.repetido });
+      const r = await buzon.recibir(c, 'cobro', await leerJson(req, LIMITE_CHICO));
+      return json(res, r.repetido ? 200 : 201, { cobro: r.pedido, repetido: r.repetido });
     }
     // POST /api/horario { opId, op:'celda'|'copiar', ... }: el dueño cambia un turno o copia la semana; queda pendiente hasta que la PC lo aplica.
     if (ruta === '/api/horario') {
       if (!c.activo || !(await sesionDe(req, c))) { req.resume(); return json(res, 401, { error: 'Sesión no válida' }); }
       if (await sumarIntento('horario|' + c.id, 60 * 1000) > HORARIOS_POR_MINUTO) { req.resume(); return json(res, 429, { error: 'Demasiados cambios seguidos. Esperá un minuto.' }); }
-      const r = await datos.crearHorario(c, await leerJson(req, LIMITE_CHICO));
+      const r = await buzon.recibir(c, 'horario', await leerJson(req, LIMITE_CHICO));
       return json(res, r.repetido ? 200 : 201, { pedido: r.pedido, repetido: r.repetido });
     }
     // GET /api/ver y /api/datos (la sesión ya pudo validarse antes, con menos lecturas: req.spSesion)
@@ -597,7 +601,7 @@ function crear({ dataDir, almacen, frescuraMs = 120 * 1000, dominioBase, adminTo
     let foto = 'null';
     try { foto = await datos.leerFoto(c); }
     catch (e) { console.error(`[datos] foto ilegible de ${c.id}`); foto = 'null'; }
-    const cambios = c.cmdv > 0 ? await datos.leerCambios(c) : [], cobros = c.cmdv > 0 ? await datos.leerCobros(c) : [], pedidosHorario = c.cmdv > 0 ? await datos.leerHorarios(c) : [], t = ahora(), viejo = !c.ultimaSync || foto === 'null' || t - Date.parse(c.ultimaSync) > FRESCURA_MS;
+    const cambios = c.cmdv > 0 ? await buzon.listar(c, 'precio') : [], cobros = c.cmdv > 0 ? await buzon.listar(c, 'cobro') : [], pedidosHorario = c.cmdv > 0 ? await buzon.listar(c, 'horario') : [], t = ahora(), viejo = !c.ultimaSync || foto === 'null' || t - Date.parse(c.ultimaSync) > FRESCURA_MS;
     return json(res, 200, `{"negocio":${JSON.stringify({ nombre: c.nombre })},"foto":${foto},"ultimaSync":${JSON.stringify(foto === 'null' ? null : c.ultimaSync)},"ahora":${JSON.stringify(new Date(t).toISOString())},"desactualizado":${viejo},"ver":${JSON.stringify(verDe(c))},"cambios":${JSON.stringify(cambios)},"cobros":${JSON.stringify(cobros)},"pedidosHorario":${JSON.stringify(pedidosHorario)}${req.spCuentaInfo ? ',"cuenta":' + JSON.stringify(req.spCuentaInfo) : ''}}`);
   }
   // Sesión primero (GET sesión + MGET comercio/estado = 2 comandos): se evita buscar el comercio por su dirección (1 más).

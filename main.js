@@ -276,45 +276,17 @@ app.whenReady().then(() => {
     return r;
   });
   ipcMain.handle('arca:qr', (e, url) => { try { return String(url).startsWith(require('./arca').QR_URL) ? require('./arca').qrSvg(url) : ''; } catch (x) { return ''; } });  // Panel para el celular desde cualquier lugar: envío de datos de solo lectura al servidor central (nube.js).
-  // Cambios de precio pedidos por el dueño desde el celular: nube.js trae el pedido autenticado con el token de esta instalación y
-  // se aplica ACÁ, en el proceso principal, con la autoridad del dueño (no la del usuario que tenga la sesión abierta en la PC). La
-  // ventana no decide nada ni puede crear pedidos (no hay ningún canal de la ventana hacia acá): solo recibe el aviso para refrescar.
-  const aplicadorPrecios = require('./precios-remoto')({ leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev() });
-  const aplicarPrecios = lista => {
-    let r; try { r = aplicadorPrecios(lista); } catch (x) { r = null; }
-    if (!r) return null;
-    r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'precio.celular', x.id + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
-    if (r.resultados.length && r.rev !== undefined && win && !win.isDestroyed()) win.webContents.send('precios:cambiados', { cambios: r.cambios, rev: r.rev, ajustes: r.ajustes, ajid: r.ajid, preciosCel: r.preciosCel, preciosPend: r.preciosPend, preciosLog: r.preciosLog, ppid: r.ppid });
-    return r.resultados;
-  };
-  // Cobros de deudas pedidos desde el celular (misma vía y misma autoridad que los precios): no entran a ninguna caja, solo bajan la deuda del cliente.
-  const aplicadorCobros = require('./cobros-remoto')({ leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev() });
-  const aplicarCobros = lista => {
-    let r; try { r = aplicadorCobros(lista); } catch (x) { r = null; }
-    if (!r) return null;
-    r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'cobro.celular', x.id.slice(0, 8) + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
-    if (r.resultados.length && win && !win.isDestroyed() && r.rev !== undefined) win.webContents.send('cobros:cambiados', { aplicados: r.aplicados, revision: r.resultados.filter(x => x.estado === 'revision').length, rev: r.rev, pays: r.pays, payid: r.payid, cobrosCel: r.cobrosCel });
-    return r.resultados;
-  };
-  // Horarios pedidos desde el celular (turnos, francos, copiar semana): misma vía y misma autoridad; la PC valida como el programa y no pisa lo que cambió acá.
-  const aplicadorHorarios = require('./horarios-remoto')({ leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev() });
-  const aplicarHorarios = lista => {
-    let r; try { r = aplicadorHorarios(lista); } catch (x) { r = null; }
-    if (!r) return null;
-    r.resultados.forEach(x => usr.audit({ id: null, user: 'dueño desde el celular' }, 'horario.celular', x.id.slice(0, 8) + ': ' + x.estado + (x.motivo ? ' (' + x.motivo + ')' : '')));
-    if (r.resultados.length && win && !win.isDestroyed() && r.rev !== undefined) win.webContents.send('horarios:cambiados', { aplicados: r.aplicados, rev: r.rev, horarios: r.horarios, horariosCel: r.horariosCel });
-    return r.resultados;
-  };
-  // La cola de la PC trae tres tipos de pedido: cobros (tipo 'cobro'), horarios (tipo 'horario') y cambios de precio (sin tipo).
-  const aplicarRemotos = lista => {
-    const tipo = x => (x && x.tipo) || 'precio', salida = [];
-    for (const [t, f] of [['precio', aplicarPrecios], ['cobro', aplicarCobros], ['horario', aplicarHorarios]]) {
-      const l = lista.filter(x => tipo(x) === t); if (!l.length) continue;
-      const r = f(l); if (r) salida.push(...r);
-    }
-    return salida.length ? salida : null;
-  };
-  const nube = require('./nube')({ aplicar: aplicarRemotos, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',
+  // Pedidos del dueño desde el celular (cambiar un precio, cobrar una deuda, cargar un horario): nube.js los trae autenticados con el token de esta instalación
+  // y se aplican ACÁ, en el proceso principal, con la autoridad del dueño (no la del usuario que tenga la sesión abierta en la PC). La ventana no decide
+  // nada ni puede crear pedidos (no hay ningún canal de la ventana hacia acá): solo recibe el aviso para refrescar. Todo lo común (no aplicar dos veces,
+  // registro, guardar con control de versión, auditoría y aviso) lo hace el buzón de pedidos; cada tipo solo dice qué hacer. Ver GLOSSARY.md.
+  const buzon = require('./buzon-pc')({
+    tipos: [require('./precios-remoto').tipo, require('./cobros-remoto').tipo, require('./horarios-remoto').tipo],
+    leer: () => store.snapshot(), guardar: (s, base) => store.put(s, base), rev: () => store.rev(),
+    auditar: (quien, accion, texto) => usr.audit(quien, accion, texto),
+    avisar: (canal, carga) => { if (win && !win.isDestroyed()) win.webContents.send(canal, carga); }
+  });
+  const nube = require('./nube')({ aplicar: buzon.aplicar, tipos: buzon.nombres, leer: () => store.snapshot(), getCfg: () => store.getConfig(), setCfg: p => store.setConfig(p), servidor: defaults().nube || '',
     proteger: t => safeStorage.isEncryptionAvailable() ? 'ss:' + safeStorage.encryptString(t).toString('base64') : t,
     desproteger: t => String(t).startsWith('ss:') ? safeStorage.decryptString(Buffer.from(String(t).slice(3), 'base64')) : t });
   ipcMain.handle('nube:estado', () => conSesion() ? { ...nube.estado(), admin: soloAdmin() } : { activo: false });

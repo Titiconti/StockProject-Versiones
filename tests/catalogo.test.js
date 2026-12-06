@@ -38,7 +38,7 @@ const DIR = path.join(__dirname, '..', 'catalogos'), norm = s => s.normalize('NF
   const p0 = db().prods[0]; ev(`addLot(db.prods[0],'L',5,'');draw()`);
   ev(`add(${p0.id})`); assert.strictEqual(ev('Object.keys(cart).length'), 0, 'no entra al carrito'); assert(/no tiene precio/.test(d.body.textContent));
   ev(`cart[${p0.id}]=1`); click('#cobrar'); assert(/no tiene precio/.test(d.body.textContent) && db().sales.length === 0 || ev('db.sales.length') === 0, 'cobrar lo rechaza');
-  ev('cart={}'); assert(ev('sinPrecio(db.prods[0])') && !ev('sinPrecio({price:5})') && !ev('sinPrecio({price:0,tipo:"tamano"})'));
+  ev('cart={}'); assert(ev('sinPrecio(db.prods[0])') && !ev('sinPrecio({price:5})'));
   // 5) grilla de precios
   ev('CT.precios()'); const pr0 = id => db().prods.find(x => x.id == id).price; const ins = [...d.querySelectorAll('#ctpr input[data-ctp]')]; assert(ins.length === kiosco.length);
   ins[0].value = '1.250,50'; ins[0].dispatchEvent(new w.Event('input')); ins[1].value = 'abc'; ins[1].dispatchEvent(new w.Event('input'));

@@ -35,8 +35,9 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), { 
   assert.strictEqual(llamadas.datos, 1, 'al abrir baja los datos una vez'); assert.strictEqual(llamadas.ver, 0);
 
   // heladería: el stock de los gustos se ve en baldes (una decimal); sin balde no cambia nada
-  w.document.querySelector('nav button[data-s=stock]').click(); await tic(); const vistaTxt = w.document.getElementById('vista').textContent;
-  assert(/Chocolate\s*1,5 baldes/.test(vistaTxt) && /Limón\s*0,5 baldes\s*Pedir/.test(vistaTxt) && /Fresa\s*1 balde(?!s)/.test(vistaTxt), 'Nombre y baldes, con Pedir'); assert(!/\bkg\b|Precio \$0|Cambiar precio.*Limón/.test(vistaTxt.replace(/Pan.*/, '')), 'sin kilos ni precio en los gustos'); assert.strictEqual((vistaTxt.match(/Pedir/g) || []).length, 1, 'Pedir solo si queda menos de 1 balde (Limón 0,5)'); assert(vistaTxt.includes('Últimos baldes cargados') && vistaTxt.includes('Entró 2 baldes') && vistaTxt.includes('Ana'), 'historial de baldes: quién y cuándo');
+  w.document.querySelector('nav button[data-s=stock]').click(); await tic(); let vistaTxt = w.document.getElementById('vista').textContent;
+  assert(/Chocolate\s*1,5 baldes/.test(vistaTxt) && /Limón\s*0,5 baldes\s*Pedir/.test(vistaTxt) && /Fresa\s*1 balde(?!s)/.test(vistaTxt), 'Nombre y baldes, con Pedir'); assert(!/\bkg\b|Precio \$0|Cambiar precio.*Limón/.test(vistaTxt.replace(/Pan.*/, '')), 'sin kilos ni precio en los gustos'); assert.strictEqual((vistaTxt.match(/Pedir/g) || []).length, 1, 'Pedir solo si queda menos de 1 balde (Limón 0,5)'); assert(vistaTxt.includes('Últimos movimientos de baldes') && vistaTxt.includes('Entró 2 baldes') && vistaTxt.includes('Ana'), 'historial de baldes: quién y cuándo');
+  w.document.querySelector('#vista .seg button:nth-child(2)').click(); await tic(); vistaTxt = w.document.getElementById('vista').textContent;   // los productos están en la otra sección (Productos y envases)
 
   // cambiar precios desde el celular: estado de cada pedido y edición del precio de un producto
   assert(vistaTxt.includes('Cambios de precio') && vistaTxt.includes('Pendiente') && vistaTxt.includes('Rechazado') && vistaTxt.includes('Aplicado'), 'estado de cada cambio');
@@ -44,7 +45,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), { 
   const botones = [...w.document.querySelectorAll('#vista button.enlace')].filter(b => b.textContent === 'Cambiar precio'); assert.strictEqual(botones.length, 2, 'Té y Pan (con id y sin pedido pendiente); los gustos no cambian precio');
   botones[0].click(); await tic(); const campo = w.document.querySelector('#vista .edit input'); assert(campo, 'se abre el editor'); campo.value = '130'; campo.dispatchEvent(new w.Event('input', { bubbles: true }));
   [...w.document.querySelectorAll('#vista .edit button')].find(b => b.textContent === 'Guardar').click(); await tic();
-  assert.deepStrictEqual(posts, [{ pid: 2, precio: 130, visto: 100 }], 'manda producto, precio nuevo y el precio que vio');
+  assert(posts.length === 1 && /^[A-Za-z0-9_-]{16,64}$/.test(posts[0].opId), 'el número del pedido lo genera el celular'); assert.deepStrictEqual({ ...posts[0], opId: undefined }, { opId: undefined, pid: 2, precio: 130, visto: 100 }, 'manda producto, precio nuevo y el precio que vio');
   assert(w.document.getElementById('vista').textContent.includes('Pedido enviado'), 'avisa que queda pendiente'); llamadas.datos = 1;   // el pedido hizo una descarga para ver el estado; se vuelve a contar desde acá
 
   // sin cambios: solo versión, cada 2,5 s, y los datos no se vuelven a bajar

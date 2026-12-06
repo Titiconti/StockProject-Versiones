@@ -24,7 +24,7 @@
     { id: 'reportes', nombre: 'Reportes y finanzas', depende: ['ventas'], caps: [], pantallas: ['r', 'a', 'f', 'w'], permisos: ['reporte', 'finanzas', 'rentabilidad'], ganchos: ['drawRep', 'AN.calc'], existe: true },
     { id: 'peso', nombre: 'Venta por peso y balanza', depende: ['stock'], caps: ['peso'], pantallas: [], permisos: [], ganchos: ['PX.elegir', 'BZ.escaneo'], existe: true },
     { id: 'promos', nombre: 'Promos y packs', depende: ['ventas', 'stock'], caps: [], pantallas: [], permisos: [], ganchos: ['promoDisp', 'sell'], existe: true },
-    { id: 'heladeria', nombre: 'Heladería', depende: ['stock', 'peso', 'caja'], caps: ['heladeria'], pantallas: ['hl'], permisos: [], ganchos: ['HL.antes', 'HL.fuera'], existe: true },
+    { id: 'heladeria', nombre: 'Heladería', depende: ['stock', 'peso', 'caja'], caps: ['heladeria'], pantallas: [], permisos: [], ganchos: ['HL.fuera', 'envaseDe'], existe: true },
     { id: 'delivery', nombre: 'Pedidos de delivery', depende: ['ventas', 'stock', 'caja'], caps: [], pantallas: ['dl'], permisos: ['delivery', 'liquidaciones'], ganchos: ['DL.recibirExterno'], existe: false },
     { id: 'arca', nombre: 'Facturación electrónica (ARCA)', depende: ['ventas'], caps: [], pantallas: ['cpb'], permisos: [], ganchos: ['FA.alCobrar'], existe: true },
     { id: 'mercadopago', nombre: 'Mercado Pago', depende: ['ventas', 'caja'], caps: [], pantallas: [], permisos: [], ganchos: ['MP.paso', 'MP.marcar'], existe: true },
