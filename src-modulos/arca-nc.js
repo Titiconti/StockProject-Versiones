@@ -11,6 +11,7 @@ FA.requiereNC=s=>!!(s&&!s.void&&s.fe&&s.fe.cae&&(s.devs||[]).some(d=>!(s.ncs||[]
 FA.nuevaNC=(s,dev)=>{s.ncs=s.ncs||[];let n=s.ncs.find(x=>x.devId===dev.id);if(!n){n={devId:dev.id,monto:dev.monto,date:dev.date,estado:'pendiente'};s.ncs.push(n)}return n};
 // Gancho de la devolución en efectivo (caja.js): si la venta está facturada, se genera su nota de crédito.
 FA.alDevolver=(s,dev)=>{if(!FA.ok()||!s||!dev||!s.fe||!s.fe.cae)return;FA.nuevaNC(s,dev);setTimeout(()=>FA.emitirNC(s.id,dev.id),0)};   // después de que la devolución termine de guardarse (si no, el programa principal todavía no la conoce)
+Motor.on('devolucion-hecha',(s,dev)=>FA.alDevolver(s,dev));
 FA.emitirNC=async(id,devId,callado)=>{const k='nc'+id+'.'+devId;if(FA.ids.has(k))return null;FA.ids.add(k);
   try{try{await chain}catch(e){}let s=db.sales.find(x=>x.id===id),n=s&&(s.ncs||[]).find(x=>x.devId===devId);if(!n||n.estado==='ok')return null;
     let r;try{r=await sp.arca.nc(id,devId)}catch(x){r={ok:false,err:'No se pudo emitir la nota de crédito'}}

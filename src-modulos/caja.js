@@ -205,17 +205,13 @@ CJ.calcDev=(s,pedido)=>{if(!s||s.void)return{err:'La venta no existe o está anu
     const neto=CJ.netoLinea(s,i),m=Math.abs(q-resto)<0.0005?CJ.r2(neto-(yaM[idx]||0)):CJ.r2(neto*q/vendido);items.push({i:idx,q,m});monto=CJ.r2(monto+m)}
   if(!items.length)return{err:'Elegí qué se devuelve'};return{items,monto}};
 // Parte de los lotes que se usaron al vender, para devolver r de N.
-CJ.partes=(used,r,N)=>{if(!used||!used.length)return null;if(used[0].pid!==undefined)return used.map(u=>{const q=CJ.r2(u.q*r/N);return{pid:u.pid,q,lots:CJ.partes(u.lots,q,u.q)}});
-  let falta=r;const out=[];for(const u of used){const t=Math.min(u.qty,falta);if(t>0){out.push({n:u.n,exp:u.exp,qty:t});falta=CJ.r2(falta-t)}}return out};
+CJ.partes=MV.partes;   // vive en el motor de ventas
 CJ.devolver=(ventaId,pedido,motivo)=>{const c=CJ.abierta();if(!c)return{err:'Necesitás una caja abierta para devolver efectivo'};if(!CJ.puedeDevolver())return{err:'Tu usuario no puede hacer devoluciones'};
   const s=db.sales.find(x=>x.id===ventaId);motivo=String(motivo||'').trim();if(!motivo)return{err:'Escribí el motivo de la devolución'};
   const d=CJ.calcDev(s,pedido);if(d.err)return d;
   const m=CJ.mov('egreso',d.monto,motivo+' (venta N.º '+String(s.id).padStart(6,'0')+')','devolucion');if(m.err)return m;
   c.movs[c.movs.length-1].venta=s.id;
-  d.items.forEach(x=>{const i=s.items[x.i],p=db.prods.find(y=>y.id==i.id);if(p)restore(p,CJ.partes(i.lots,x.q,CJ.stockDe(i))||undefined,x.q)});
-  db.devsN=(db.devsN||0)+1;   // contador barato para invalidar los totales por cliente
-  (s.devs=s.devs||[]).push({id:s.devs.length+1,date:new Date().toISOString(),user:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,items:d.items,monto:d.monto,motivo:motivo.slice(0,120)});
-  if(typeof FA!=='undefined'&&FA.alDevolver)FA.alDevolver(s,s.devs[s.devs.length-1]);   // venta facturada: la devolución genera su nota de crédito
+  Motor.devolver(s,d,{usuario:CJ.yo().user,uid:CJ.yo().uid,caja:c.id,motivo});   // stock, registro en la venta y evento 'devolucion-hecha' (nota de crédito)
   ajuste({tipo:'venta.devolucion',ref:s.id,txt:'Devolución en efectivo de '+fmt(d.monto)+' de la venta N.º '+String(s.id).padStart(6,'0')+' ('+motivo.slice(0,80)+')'});
   save();return{ok:true,monto:d.monto,items:d.items}};
 CJ.formDevolver=(ventaId)=>{if(!CJ.abierta())return toast('Abrí tu caja para devolver efectivo');if(!CJ.puedeDevolver())return;

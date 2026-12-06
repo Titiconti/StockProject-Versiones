@@ -47,5 +47,32 @@ const mundo = () => {
   const off = w.M.on('venta-guardada', () => fact.push('x')); off(); w.V([{ id: 1, q: 1 }], { medio: 'Efectivo' }); assert(!fact.includes('x'), 'on() devuelve cómo desuscribirse');
   // caja cerrada
   let cerro = null; w.M.on('caja-cerrada', c => { cerro = c; }); w.M.emit('caja-cerrada', { id: 4 }); assert.deepStrictEqual(cerro, { id: 4 });
+  // stock puro (sell/restore/avail/promoDisp), sin jsdom: lotes vencidos, primero vence primero sale, promo, envase, sin control
+  const hoy = '2026-12-05', base = () => ({ lid: 50, prods: [
+    { id: 1, name: 'Leche', lots: [{ id: 1, n: 'B', qty: 4, exp: '2026-12-20' }, { id: 2, n: 'A', qty: 3, exp: '2026-12-10' }, { id: 3, n: 'V', qty: 9, exp: '2026-12-01' }] },
+    { id: 2, name: 'Combo', tipo: 'promo', comp: [{ id: 1, q: 2 }, { id: 3, q: 1 }] }, { id: 3, name: 'Vaso', lots: [{ id: 4, n: '', qty: 10, exp: '' }] },
+    { id: 4, name: '1/4 kg', env: 5 }, { id: 5, name: 'Envase 1/4', envase: true, lots: [{ id: 5, n: '', qty: 2, exp: '' }] }, { id: 6, name: 'Servicio', sinStock: true, lots: [] }] });
+  let d = base(); const P = id => d.prods.find(p => p.id === id);
+  assert.deepStrictEqual([1, 2, 3, 4, 6].map(id => MV.avail(d, hoy, P(id))), [7, 3, 10, 2, 9999], 'el lote vencido no cuenta; promo = mínimo; tamaño = su envase');
+  assert.deepStrictEqual(MV.sell(d, hoy, P(1), 5), [{ n: 'A', exp: '2026-12-10', qty: 3 }, { n: 'B', exp: '2026-12-20', qty: 2 }], 'primero el que vence antes');
+  assert.deepStrictEqual(P(1).lots.map(l => l.n + l.qty), ['B2', 'V9'], 'los lotes en cero se van; el vencido queda');
+  d = base(); const usados = MV.sell(d, hoy, P(2), 2); assert.deepStrictEqual(usados.map(u => [u.pid, u.q]), [[1, 4], [3, 2]]); assert.strictEqual(MV.avail(d, hoy, P(2)), 1);
+  MV.restore(d, P(2), usados); assert.deepStrictEqual([MV.avail(d, hoy, P(1)), MV.avail(d, hoy, P(3))], [7, 10], 'anular la promo devuelve los componentes');
+  d = base(); MV.sell(d, hoy, P(4), 1); assert.strictEqual(P(5).lots[0].qty, 1, 'el tamaño descuenta su envase'); assert.deepStrictEqual(MV.sell(d, hoy, P(6), 3), []);
+  MV.restore(d, P(1), null, 2); assert.deepStrictEqual(P(1).lots.slice(-1)[0], { id: 50, n: 'Anulación', qty: 2, exp: '' }); assert.strictEqual(d.lid, 51, 'sin lotes guardados vuelve como lote "Anulación"');
+  assert.deepStrictEqual(MV.partes([{ n: 'A', exp: '', qty: 3 }, { n: 'B', exp: '', qty: 2 }], 4, 5), [{ n: 'A', exp: '', qty: 3 }, { n: 'B', exp: '', qty: 1 }]);
+  assert.deepStrictEqual(MV.partes([{ pid: 1, q: 4, lots: [{ n: 'A', exp: '', qty: 4 }] }], 1, 2), [{ pid: 1, q: 2, lots: [{ n: 'A', exp: '', qty: 2 }] }], 'promo: la parte de cada componente');
+  // devolver y anular por el motor (con el stock de verdad): stock de vuelta, registro, eventos; nunca se borra una venta anulada
+  d = base(); d.sales = []; const ev = [], M2 = MV.crear({ db: () => d, prod: id => d.prods.find(p => p.id == id), ahora: () => 'T', restore: (p, u, q) => MV.restore(d, p, u, q), cantStock: i => i.qty });
+  M2.on('devolucion-hecha', (s, dev) => ev.push('dev' + dev.id)); M2.on('venta-anulada', (s, c) => ev.push(c.corregir ? 'corregida' : 'anulada'));
+  const vta = { id: 1, items: [{ id: 1, qty: 5, lots: MV.sell(d, hoy, P(1), 5) }], total: 500 };
+  r = M2.devolver(vta, { items: [{ i: 0, q: 2, m: 200 }], monto: 200 }, { usuario: 'Eli', uid: 2, caja: 3, motivo: ' roto ' });
+  assert.deepStrictEqual(vta.devs, [{ id: 1, date: 'T', user: 'Eli', uid: 2, caja: 3, items: [{ i: 0, q: 2, m: 200 }], monto: 200, motivo: ' roto ' }]); assert(r.ok && r.monto === 200 && d.devsN === 1);
+  assert.strictEqual(MV.avail(d, hoy, P(1)), 4, 'vuelven 2 al lote que se vendió primero');
+  assert.deepStrictEqual(M2.anular(vta, { usuario: 'Eli' }), { ok: false, err: 'Esa venta tiene devoluciones en efectivo: ya no se puede anular ni corregir' }); assert(!vta.void);
+  const v2 = { id: 2, items: [{ id: 1, qty: 3, lots: MV.sell(d, hoy, P(1), 3) }] }; assert.strictEqual(MV.avail(d, hoy, P(1)), 1);
+  assert(M2.anular(v2, { usuario: 'Ana' }).ok && v2.void === true && v2.voidAt === 'T' && v2.voidBy === 'Ana' && MV.avail(d, hoy, P(1)) === 4);
+  const v3 = { id: 3, items: [{ id: 1, qty: 1, lots: MV.sell(d, hoy, P(1), 1) }] }; assert(M2.anular(v3, { usuario: 'Ana', corregir: true }).ok && !('void' in v3) && MV.avail(d, hoy, P(1)) === 4);
+  assert.deepStrictEqual(ev, ['dev1', 'anulada', 'corregida']);
   console.log('OK motor-ventas'); process.exit(0);
 })();

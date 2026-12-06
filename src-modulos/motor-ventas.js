@@ -8,7 +8,31 @@
 //   'venta-guardada'(venta)              después de guardar: facturar, etc. Un error acá nunca deshace la venta
 //   'caja-cerrada'(caja)                 después de cerrar una caja
 // carrito: [{ id, q, imp?, series?, ov? }] (q en unidad de stock: gramos si es por peso) · pago: { medio, recibido? } · ctx: { cliente?, usuario, caja?, guardar() }
+//   'devolucion-hecha'(venta,dev)       después de registrar una devolución en efectivo (nota de crédito), antes de guardar como siempre
+//   'venta-anulada'(venta,ctx)           después de anular (o sacar para corregir) una venta y devolver su stock
+// Stock (puro, `db` y `hoy` por parámetro; index.html deja sell/restore/avail/promoDisp/envaseDe como alias con el mismo nombre):
+//   lotes vencidos no se venden; promo = sus componentes; un tamaño con envase (p.env) descuenta el envase; p.sinStock = sin control.
 const MV = {
+  envaseDe: (db, p) => p && p.env != null ? db.prods.find(x => x.id === p.env && x.envase) || null : null,
+  avail(db, hoy, p) { if (p.tipo === 'promo') return MV.promoDisp(db, hoy, p); const e = MV.envaseDe(db, p); return e ? MV.avail(db, hoy, e) : p.sinStock ? 9999 : p.lots.filter(l => !l.exp || l.exp >= hoy).reduce((a, l) => a + l.qty, 0); },
+  promoDisp(db, hoy, p) { const d = (p.comp || []).map(x => { const c = db.prods.find(y => y.id === x.id); return c && x.q > 0 ? Math.floor(MV.avail(db, hoy, c) / x.q) : 0; }); return d.length ? Math.min(...d) : 0; },
+  sell(db, hoy, p, n) {
+    if (p.tipo === 'promo') return (p.comp || []).map(x => { const c = db.prods.find(y => y.id === x.id); return c ? { pid: c.id, q: x.q * n, lots: MV.sell(db, hoy, c, x.q * n) } : null; }).filter(Boolean);
+    const e = MV.envaseDe(db, p); if (e) return MV.sell(db, hoy, e, n); if (p.sinStock) return [];
+    const used = []; p.lots.filter(l => !l.exp || l.exp >= hoy).sort((a, b) => (a.exp || '9') > (b.exp || '9') ? 1 : -1).forEach(l => { const u = Math.min(l.qty, n); l.qty -= u; n -= u; if (u > 0) used.push({ n: l.n, exp: l.exp, qty: u }); });
+    p.lots = p.lots.filter(l => l.qty > 0); return used;
+  },
+  restore(db, p, used, qty) {
+    if (p.tipo === 'promo') { (used || []).forEach(u => { const c = db.prods.find(y => y.id === u.pid); if (c) MV.restore(db, c, u.lots, u.q); }); return; }
+    const e = MV.envaseDe(db, p); if (e) { if (used && used.length) MV.restore(db, e, used, qty); return; } if (p.sinStock) return;
+    (used || [{ n: 'Anulación', exp: '', qty }]).forEach(u => { const l = p.lots.find(x => x.n === u.n && x.exp === u.exp); if (l) l.qty += u.qty; else p.lots.push({ id: db.lid++, n: u.n, qty: u.qty, exp: u.exp }); });
+  },
+  // Parte de los lotes que se usaron al vender, para devolver r de N (CJ.partes).
+  partes(used, r, N) {
+    const r2 = n => Math.round((+n || 0) * 100) / 100;
+    if (!used || !used.length) return null; if (used[0].pid !== undefined) return used.map(u => { const q = r2(u.q * r / N); return { pid: u.pid, q, lots: MV.partes(u.lots, q, u.q) }; });
+    let falta = r; const out = []; for (const u of used) { const t = Math.min(u.qty, falta); if (t > 0) { out.push({ n: u.n, exp: u.exp, qty: t }); falta = r2(falta - t); } } return out;
+  },
   crear(env) {
     const gan = {}, on = (e, f) => { (gan[e] = gan[e] || []).push(f); return () => { gan[e] = gan[e].filter(x => x !== f); }; };
     const correr = (e, ...a) => { for (const f of gan[e] || []) { const r = f(...a); if (r) return r; } return null; };
@@ -51,14 +75,32 @@ const MV = {
       emit('venta-guardada', venta);
       return { ok: true, venta, cliente: c, total };
     }
-    return { revisar, vender, on, emit };
+    // Devolución en efectivo ya validada por la caja (CJ.calcDev, permisos, egreso): devuelve el stock proporcional y deja el registro en la venta.
+    // d: { items:[{i,q,m}], monto } · ctx: { usuario, uid, caja, motivo }. Quien llama guarda.
+    function devolver(s, d, ctx) {
+      d.items.forEach(x => { const i = s.items[x.i], p = env.prod(i.id); if (p) env.restore(p, MV.partes(i.lots, x.q, env.cantStock(i)) || undefined, x.q); });
+      const db = env.db(); db.devsN = (db.devsN || 0) + 1;   // contador barato para invalidar los totales por cliente
+      (s.devs = s.devs || []).push({ id: s.devs.length + 1, date: env.ahora(), user: ctx.usuario, uid: ctx.uid, caja: ctx.caja, items: d.items, monto: d.monto, motivo: ctx.motivo.slice(0, 120) });
+      const dev = s.devs[s.devs.length - 1]; emit('devolucion-hecha', s, dev); return { ok: true, monto: d.monto, items: d.items, dev };
+    }
+    const puedeAnular = s => (s && (s.devs || []).length ? 'Esa venta tiene devoluciones en efectivo: ya no se puede anular ni corregir' : '');
+    // Anular (o sacar para corregir, ctx.corregir): devuelve todo el stock; al anular la marca, nunca la borra. ctx: { usuario, corregir? }. Quien llama guarda.
+    function anular(s, ctx) {
+      const e = !s ? 'La venta no existe' : puedeAnular(s); if (e) return { ok: false, err: e };
+      s.items.forEach(i => { const p = env.prod(i.id); if (p) env.restore(p, i.lots, env.cantStock(i)); });
+      if (!ctx.corregir) { s.void = true; s.voidAt = env.ahora(); s.voidBy = ctx.usuario; }
+      emit('venta-anulada', s, ctx); return { ok: true };
+    }
+    return { revisar, vender, devolver, anular, puedeAnular, on, emit };
   }
 };
 if (typeof module !== 'undefined') module.exports = MV;
 if (typeof document !== 'undefined') {
   var Motor = MV.crear({
     db: () => db, prod: id => db.prods.find(x => x.id == id), cliente: id => cl$(id), total: () => cartTotal(), fmt: n => fmt(n), descuento: () => cdisc(), ahora: () => new Date().toISOString(),
-    sinPrecio, avisoSinPrecio: n => AVISO_SIN_PRECIO(n), esPeso, esSerie, serieOk: (p, s, q) => PX.serieOk(p, s, q), avail, sell, sellSerie: (p, s) => PX.sellSerie(p, s),
-    precio: (p, q) => precioUnit(p, q), linea: (p, q) => lineaTotal(p, q), precioLista: (p, q) => precioLista(p, q), garantiaHasta: m => { const d = new Date(); d.setMonth(d.getMonth() + m); return ld(d); }
+    // todo con flechas: este archivo se carga antes que el núcleo (ver construir-modulos.js), así que nada del núcleo se toca hasta usarlo
+    sinPrecio: p => sinPrecio(p), avisoSinPrecio: n => AVISO_SIN_PRECIO(n), esPeso: p => esPeso(p), esSerie: p => esSerie(p), serieOk: (p, s, q) => PX.serieOk(p, s, q), avail: p => avail(p), sell: (p, n) => sell(p, n), sellSerie: (p, s) => PX.sellSerie(p, s),
+    precio: (p, q) => precioUnit(p, q), linea: (p, q) => lineaTotal(p, q), precioLista: (p, q) => precioLista(p, q), garantiaHasta: m => { const d = new Date(); d.setMonth(d.getMonth() + m); return ld(d); },
+    restore: (p, u, q) => restore(p, u, q), cantStock: i => (UT.esKg(i) ? UT.gDe(i) : i.qty)
   });
 }
