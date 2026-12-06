@@ -2,6 +2,10 @@
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { web } = require('./helpers'), validar = require('../validar'), autorizar = require('../permisos-datos'), nube = require('../nube');
 (async () => {
   const { w, $, click, set, tab, txt, db, errs } = web(), ev = w.eval.bind(w), J = c => JSON.parse(ev('JSON.stringify(' + c + ')')), nb = s => s.replace(/[\s ]+/g, ' ');
+  // Reloj fijo a las 23:30 locales (en UTC ya es el día siguiente): la prueba no depende de la hora en que se corre.
+  const FIJO = (() => { const d = new Date(); d.setHours(23, 30, 0, 0); return d.getTime(); })();
+  const congelar = G => { const R = G.Date; class F extends R { constructor(...a) { if (a.length) super(...a); else super(FIJO); } static now() { return FIJO; } } G.Date = F; };
+  congelar(global); congelar(w);
   const EMP = (id = 2, nombre = 'Eli', extra = '') => `AU.habilitado=true;AU.usuario={id:${id},nombre:'${nombre}'};AU.permisos={ventas:['ver','crear'],caja:['crear'],devoluciones:['crear'],reporte:['ver']${extra}}`;
   const DUE = "AU.habilitado=true;AU.usuario={id:1,nombre:'Dueña'};AU.permisos={ventas:['ver','crear','eliminar'],caja:['ver','crear','editar'],devoluciones:['crear'],reporte:['ver'],anulacion:['crear','editar']}";
   ev(`db.prods.length=0;db.sales.length=0;db.cajas=[];draw()`);
@@ -116,7 +120,7 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
   const an = J(`AN.kpis(AN.lineas('${hoy}','${hoy}'))`); assert(an.devoluciones === dvHoy && an.ventas === n2.total && an.n === n2.n, 'Analítica: neto de devoluciones');
   assert(J(`FN.libro('${hoy}','${hoy}')`).some(x => x.cat === 'Ventas' && x.monto === -1200), 'Finanzas: la devolución baja la caja del libro');
   const fo = nube.proyeccion(JSON.parse(JSON.stringify(db())), Date.now()), dp = fo.ventas.find(v => v.dev && v.total === -1200);
-  assert(dp && dp.pago === 'Efectivo' && dp.items[0].q === -0.1 && dp.items[0].n === 'Queso' && !JSON.stringify(dp).includes('7000'), 'panel: la devolución viaja negativa, sin costos'); assert.strictEqual(fo.ventas.filter(v => !v.anulada && v.fecha.slice(0, 10) === hoy).reduce((a, v) => a + v.total, 0), n2.total, 'el panel suma lo mismo que los reportes');
+  assert(dp && dp.pago === 'Efectivo' && dp.items[0].q === -0.1 && dp.items[0].n === 'Queso' && !JSON.stringify(dp).includes('7000'), 'panel: la devolución viaja negativa, sin costos'); assert.strictEqual(fo.ventas.filter(v => !v.anulada && ev(`UT.dk(${JSON.stringify(v.fecha)})`) === hoy).reduce((a, v) => a + v.total, 0), n2.total, 'el panel suma lo mismo que los reportes');
   assert.deepStrictEqual(errs, [], 'sin errores');
   console.log('OK caja-seguimiento'); process.exit(0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });
