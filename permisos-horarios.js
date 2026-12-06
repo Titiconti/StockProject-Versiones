@@ -3,7 +3,7 @@
 // (sin los nombres, turnos ni historial de los demás). `restaurar` se aplica a lo que guarda: la interfaz solo vio su fila,
 // así que lo que hay en disco vuelve intacto (quien no edita no puede cambiar los horarios; lo vuelve a controlar permisos-datos.js).
 'use strict';
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const { norm } = require('./datos-util');
 
 function ocultar(db, usuario) {
   if (!db || typeof db !== 'object' || !db.horarios || typeof db.horarios !== 'object') return db;
