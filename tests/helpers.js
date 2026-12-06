@@ -26,4 +26,7 @@ function api(w) {
 }
 // Versión web (datos en el navegador) con la demo de productos y clientes.
 function web() { const dom = new JSDOM(HTML, { runScripts: 'dangerously', url: 'http://localhost/', pretendToBeVisual: true }); return api(dom.window); }
-module.exports = { autoRec, JSDOM, HTML, wait, until, api, web };
+// Heladería armada "a la vieja": tamaños Granel (1/4, 1/2, 1 kg) que descuentan de un envase aparte. Sigue funcionando y se prueba así.
+const granelViejo = `[['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg'],['Cucurucho','Cucurucho (envase)']].forEach(([a,b])=>{db.prods.find(p=>p.name===a).name=b});
+  [['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg']].forEach(([t,e])=>db.prods.push({id:db.nid++,name:t,code:'',price:0,cost:0,min:0,cat:'Granel',env:db.prods.find(p=>p.name===e).id,lots:[]}));draw()`;
+module.exports = { autoRec, JSDOM, HTML, wait, until, api, web, granelViejo };

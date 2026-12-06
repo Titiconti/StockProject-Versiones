@@ -1,6 +1,6 @@
 // v5.10: heladería sin pantalla propia — productos "Granel" con envase compartido, gustos por balde en Inventario (agregar, cargar, historial antes/después,
 // borrar solo con permiso), migración de los tamaños de la 5.9 y permiso de precios.
-const assert = require('assert'), fs = require('fs'), path = require('path'), os = require('os'), { web } = require('./helpers'), autorizar = require('../permisos-datos'), validar = require('../validar');
+const assert = require('assert'), fs = require('fs'), path = require('path'), os = require('os'), { web, granelViejo } = require('./helpers'), autorizar = require('../permisos-datos'), validar = require('../validar');
 (async () => {
   const { w, $, click, set, tab, txt, db, errs } = web();
   const ev = w.eval.bind(w), toast = () => $('#toast').textContent, P = n => db().prods.find(p => p.name === n), tot0 = p => p.lots.reduce((a, l) => a + l.qty, 0), kg = n => tot0(P(n));
@@ -12,12 +12,14 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   assert(!$('#hl') && !$('#masmenu button[data-t="hl"]') && !$('#hl_gl') && !$('#hl_tl'), 'ya no hay pantalla Heladería en el menú Más');
 
   // ---- productos Granel: ejemplos, envase compartido y marcas ----
-  assert.deepStrictEqual(db().prods.filter(p => p.cat === 'Granel').map(p => p.name), ['Cucurucho 1 bocha', 'Cucurucho 2 bochas', '1/4 kg', '1/2 kg', '1 kg']); assert(!db().prods.some(p => p.tipo === 'tamano'), 'ya no hay tipo tamaño');
-  assert.deepStrictEqual(db().prods.filter(p => p.envase).map(p => p.name), ['Cucurucho (envase)', 'Vaso térmico 1/4', 'Vaso térmico 1/2', 'Envase 1 kg']); assert(db().prods.filter(p => p.envase).every(p => p.cat === 'Envases' && tot0(p) === 0));
-  assert.strictEqual(P('Cucurucho 1 bocha').env, P('Cucurucho (envase)').id); assert.strictEqual(P('Cucurucho 2 bochas').env, P('Cucurucho (envase)').id, 'dos productos con el mismo envase');
+  // 1/4, 1/2 y 1 kg se venden directo como envase; solo el cucurucho (suelto) tiene además 1 y 2 bochas sobre su mismo stock
+  assert.deepStrictEqual(db().prods.filter(p => p.cat === 'Granel').map(p => p.name), ['Cucurucho 1 bocha', 'Cucurucho 2 bochas']); assert(!db().prods.some(p => p.tipo === 'tamano'), 'ya no hay tipo tamaño');
+  assert.deepStrictEqual(db().prods.filter(p => p.envase).map(p => p.name), ['1/4 kg', '1/2 kg', '1 kg', 'Cucurucho']); assert(db().prods.filter(p => p.envase).every(p => p.cat === 'Envases' && tot0(p) === 0));
+  assert.strictEqual(P('Cucurucho 1 bocha').env, P('Cucurucho').id); assert.strictEqual(P('Cucurucho 2 bochas').env, P('Cucurucho').id, 'dos productos con el mismo envase');
   assert.strictEqual(ev('HL.ejemplos()'), 0, 'no pisa lo que ya está'); assert(/Granel/.test(ev('JSON.stringify(PX.rubro().cats)')) && !/Tamaños/.test(ev('JSON.stringify(PX.rubro().cats)')));
+  ev(granelViejo);   // de acá en adelante: instalación armada con tamaños + envase aparte (sigue funcionando)
   // en la ficha: "Usa envase" lista SOLO productos marcados como envase
-  tab('p'); ev(`pick(db.prods.find(p=>p.name==='1/4 kg'))`); const ops = [...$('#px_env').options].map(o => o.textContent); assert.deepStrictEqual(ops, ['Sin envase', 'Cucurucho (envase)', 'Vaso térmico 1/4', 'Vaso térmico 1/2', 'Envase 1 kg'], 'solo envases'); assert.strictEqual($('#px_env').value, String(P('Vaso térmico 1/4').id));
+  tab('p'); ev(`pick(db.prods.find(p=>p.name==='1/4 kg'))`); const ops = [...$('#px_env').options].map(o => o.textContent); assert.deepStrictEqual(ops, ['Sin envase', 'Vaso térmico 1/4', 'Vaso térmico 1/2', 'Envase 1 kg', 'Cucurucho (envase)'], 'solo envases'); assert.strictEqual($('#px_env').value, String(P('Vaso térmico 1/4').id));
   set('#px_env', String(P('Vaso térmico 1/2').id)); click('#fg'); assert.strictEqual(P('1/4 kg').env, P('Vaso térmico 1/2').id, 'se cambia desde la ficha'); ev(`pick(db.prods.find(p=>p.name==='1/4 kg'))`); set('#px_env', String(P('Vaso térmico 1/4').id)); click('#fg'); assert.strictEqual(P('1/4 kg').env, P('Vaso térmico 1/4').id);
   click('#fx'); set('#fn', 'Cucurucho 3 bochas'); set('#fp', '6500'); set('#px_cat', 'Granel'); set('#px_env', String(P('Cucurucho (envase)').id)); click('#fg'); assert.strictEqual(P('Cucurucho 3 bochas').env, P('Cucurucho (envase)').id, 'un producto nuevo con envase'); assert.strictEqual(P('Cucurucho 3 bochas').cat, 'Granel');
   click('#fx'); set('#fn', 'Mal'); set('#fp', '1'); ev(`document.querySelector('#px_env').innerHTML+='<option value="${P('Cucurucho 1 bocha').id}">x</option>'`); set('#px_env', String(P('Cucurucho 1 bocha').id)); click('#fg'); assert(/marcado como envase/.test(toast()) && !P('Mal'), 'solo se elige un envase'); click('#fx');
@@ -37,6 +39,8 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   // un producto sin envase (o con el envase borrado) queda sin control, como antes, y se vende
   ev(`HL.desvincular(${P('Vaso térmico 1/2').id});db.prods=db.prods.filter(p=>p.name!=='Vaso térmico 1/2');db.prods.find(p=>p.name==='1/2 kg').price=5000;draw()`); assert.strictEqual(ev(`avail(db.prods.find(p=>p.name==='1/2 kg'))`), 9999); tab('v'); assert.strictEqual($(`#prods .p[data-id="${P('1/2 kg').id}"]`).disabled, false, 'sin envase se vende sin control');
   tab('i'); ev("HL.invTab='p';draw()"); assert(/Cucurucho 1 bocha[\s\S]*10[\s\S]*de Cucurucho \(envase\)/.test(txt('#inv')), 'Inventario muestra el Granel con su envase'); assert(/1\/2 kg[\s\S]*Sin control/.test(txt('#inv')));
+  // cucurucho suelto: el envase con precio se vende directo y descuenta su propio stock
+  ev(`db.prods.find(p=>p.name==='Cucurucho (envase)').price=1000;draw()`); tab('v'); click(`#prods .p[data-id="${P('Cucurucho (envase)').id}"]`); click('#cobrar'); assert.strictEqual(tot0(P('Cucurucho (envase)')), 9, 'vender el envase solo descuenta uno'); assert(db().sales.some(s => s.total === 1000 && s.items[0].name === 'Cucurucho (envase)'), 'venta del cucurucho suelto');
 
   // ---- gustos en Inventario: agregar, cargar, historial antes/después ----
   ev("HL.invTab='g';draw()"); set('#hl_gn', 'Chocolate'); set('#hl_gb', '2'); click('#hl_ga'); assert.strictEqual(kg('Chocolate'), 2000, '2 baldes = 2000 milésimas'); assert.strictEqual(P('Chocolate').balde, 1);
