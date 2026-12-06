@@ -1,5 +1,14 @@
 # Novedades de StockProject
 
+## 5.10.0
+- **Heladería más simple:** ya no hay pantalla Heladería. Los tamaños son productos de la categoría **Granel** y cada uno dice qué envase usa (por ejemplo, el cucurucho de 1 y de 2 bochas descuentan del mismo stock de cucuruchos). Los gustos por balde se cargan en Inventario con historial; el empleado puede agregarlos y solo el administrador puede borrarlos. El panel del celular muestra el stock igual que la PC.
+- **Varios locales (primer paso):** desde el panel podés crear tu cuenta de dueño y unir otros locales con un código.
+- **Usuarios:** los permisos se ven completos, sin barra al costado.
+- **Avisos:** marcar uno como visto ya no destilda el anterior.
+- **Devoluciones:** se cierran con la X de arriba o con Esc.
+- "Consultar garantía" aparece solo en los rubros que la usan, y el botón Limpiar de Productos quedó en su lugar.
+- Mejoras internas para que cobrar, los pedidos del celular y los permisos de cada usuario sean más seguros y confiables.
+
 ## 5.9.1
 - Íconos en el menú para **Precios** y **Comprobantes**.
 - **Ticket:** si el comercio no cargó su nombre, ya no aparece "StockProject" arriba; nuestra firma queda solo abajo y chica.
