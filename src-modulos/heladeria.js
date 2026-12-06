@@ -48,9 +48,13 @@ HL.ajustar=(id,baldes)=>{const p=db.prods.find(x=>x.id===id),b=PX.num(baldes);if
 HL.eliminarGusto=id=>{const p=db.prods.find(x=>x.id===id);if(!HL.esGusto(p))return{err:'Solo se eliminan gustos'};if(!can('gustos','eliminar'))return{err:'Solo el administrador puede eliminar gustos'};
   HL.log(p,'baja',0,-tot(p),HL.baldes(p));db.prods=db.prods.filter(x=>x.id!==id);delete cart[id];ajuste({tipo:'producto.eliminado',pid:id,txt:p.name+': gusto eliminado'});save();return{ok:true}};
 // ---------- Productos Granel con envase ----------
-// Nombres de ejemplo al elegir el rubro (sin precio: lo carga el gerente). Cucurucho 1 y 2 bochas comparten el mismo envase. No pisa los que ya existen.
-HL.EJ=[['Cucurucho 1 bocha','Cucurucho (envase)'],['Cucurucho 2 bochas','Cucurucho (envase)'],['1/4 kg','Vaso térmico 1/4'],['1/2 kg','Vaso térmico 1/2'],['1 kg','Envase 1 kg']];
+// Nombres de ejemplo al elegir el rubro (sin precio: lo carga el gerente). No pisa los que ya existen.
+// El 1/4, 1/2 y 1 kg se venden directo como envase (cada uno con su precio y su stock). Solo el cucurucho tiene
+// tres precios sobre el mismo stock: suelto (el envase mismo), 1 bocha y 2 bochas (Granel que usa ese envase).
+HL.EJ_ENV=['1/4 kg','1/2 kg','1 kg','Cucurucho'];
+HL.EJ=[['Cucurucho 1 bocha','Cucurucho'],['Cucurucho 2 bochas','Cucurucho']];
 HL.ejemplos=()=>{let n=0;const hay=x=>db.prods.find(p=>norm(p.name)===norm(x));
+  HL.EJ_ENV.forEach(e=>{if(!hay(e)){db.prods.push({id:db.nid++,name:e,code:'',price:0,cost:0,min:0,cat:'Envases',envase:true,lots:[]});n++}});
   HL.EJ.forEach(([t,e])=>{let tp=hay(t),ep=hay(e);if(!ep){ep={id:db.nid++,name:e,code:'',price:0,cost:0,min:0,cat:'Envases',envase:true,lots:[]};db.prods.push(ep);n++}
     if(!tp){tp={id:db.nid++,name:t,code:'',price:0,cost:0,min:0,cat:'Granel',lots:[]};db.prods.push(tp);n++}
     if(tp.env==null&&!tp.sinStock&&ep.envase&&!ep.balde&&tp.cat==='Granel'){tp.env=ep.id;n++}});if(n)save();return n};

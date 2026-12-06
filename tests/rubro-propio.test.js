@@ -1,6 +1,6 @@
 // Lo propio de un rubro no se filtra a otros: ni "Tamaños" ni los productos Granel, envases y gustos de la heladería aparecen en otros rubros mientras estén vacíos.
 // Instalaciones de la 5.9 (tamaños con `tipo:'tamano'`): migran a productos comunes de la categoría "Granel" sin perder precio, envase, ventas ni stock.
-const assert = require('assert'), { web } = require('./helpers');
+const assert = require('assert'), { web, granelViejo } = require('./helpers');
 (async () => {
   const { w, $, tab, click, txt, db, errs } = web();
   const ev = w.eval.bind(w), J = c => JSON.parse(ev('JSON.stringify(' + c + ')'));
@@ -14,7 +14,8 @@ const assert = require('assert'), { web } = require('./helpers');
   assert(!/Cucurucho|1\/4 kg|Granel/.test(ventas() + inventario()), 'ni en Ventas ni en Inventario'); assert.strictEqual(ev('HL.on()'), false);
 
   // ---- Heladería: tiene sus productos Granel y no una categoría "Tamaños" ----
-  assert(ev('RB.aplicar({rubro:"heladeria",r:{},extra:[]}).ok')); assert(granel().length >= 4 && granel().some(p => p.name === '1/4 kg'), 'Heladería carga sus productos Granel');
+  assert(ev('RB.aplicar({rubro:"heladeria",r:{},extra:[]}).ok')); assert(granel().length === 2 && P('1/4 kg').envase && P('Cucurucho').envase, 'Heladería carga envases que se venden directo y el cucurucho con 1 y 2 bochas');
+  ev(granelViejo);   // de acá en adelante: instalación armada con tamaños + envase aparte
   assert(cats().includes('Granel') && !cats().includes('Tamaños') && cats().includes('Envases') && cats().includes('Helado'), 'categorías de la heladería: ' + cats()); assert(!ev('RB.PERFILES.heladeria.cats').includes('Tamaños'));
   ev('HL.nuevoGusto("Dulce de leche",2)');
 
