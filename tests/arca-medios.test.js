@@ -86,7 +86,7 @@ const assert = require('assert'), { JSDOM, HTML, until, api } = require('./helpe
   // ---- devolución de una venta ya facturada: queda marcada "requiere nota de crédito" ----
   ev("db.sales.find(s=>s.id===701).devs=[{id:1,date:new Date().toISOString(),monto:50,items:[],motivo:'x'}]"); assert(ev('FA.requiereNC(db.sales.find(s=>s.id===701))'), 'factura con devolución'); assert(jv('FA.avisosLista()').some(a => /nota de crédito/.test(a.txt)), 'aviso');
   A.click('#masmenu button[data-t="cpb"]'); A.set('#fc_e', 'nc'); assert(/N\.º 000701/.test(A.txt('#fc_l')) && /Requiere nota de crédito/.test(A.txt('#fc_l')), 'Comprobantes la marca'); A.set('#fc_e', '');  // ---- cierre de caja: enganche mínimo ----
-  assert(ev('CJ.cerrar.__fa'), 'CJ.cerrar tiene el enganche'); ev('db.sales.find(s=>s.id===743).void=false'); const antesC = log.length; venta(751, { pay: 'Efectivo' }); cobrar(751);
+  { const abrio = ev("CJ.abrir('0','Caja 1','').ok"); ev("window.__cc=0;window.__f0=FA.alCerrarCaja;FA.alCerrarCaja=()=>{window.__cc++}"); ev("CJ.cerrar('0')"); const veces = ev('window.__cc'); ev('FA.alCerrarCaja=window.__f0'); assert(abrio && veces === 1, 'cerrar la caja dispara FA.alCerrarCaja una sola vez'); } ev('db.sales.find(s=>s.id===743).void=false'); const antesC = log.length; venta(751, { pay: 'Efectivo' }); cobrar(751);
   await ev('FA.alCerrarCaja()'); assert.strictEqual(intentos(741), 0, 'el cierre de caja no factura lo que es a mano'); assert(intentos(751) === 1 && /Quedan \d+/.test(ev('window.__t')) && log.length > antesC, 'al cerrar la caja se factura el lote del día');
   assert.deepStrictEqual(A.errs, []); console.log('arca-medios: ok'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
