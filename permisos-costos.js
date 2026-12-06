@@ -5,9 +5,7 @@
 // y a lo nuevo que se vende o da de baja le pone el costo vigente del producto, para que la ganancia siga bien calculada.
 // Límite: no oculta los importes de dinero (total de una recepción, pagos a proveedores, movimientos de caja).
 'use strict';
-const lista = v => (Array.isArray(v) ? v : []);
-const redondeo = c => Math.round((c || 0) * 100) / 100;
-const porId = l => new Map(lista(l).filter(x => x && x.id != null).map(x => [x.id, x]));
+const { lista, r2: redondeo, porId } = require('./datos-util');
 // Los ajustes de precio guardan texto libre ("precio A → B · costo C → D" o "costo C → D (recepción)").
 const sinCosto = a => {
   if (!a || a.tipo !== 'producto.precio' || !/costo/i.test(a.txt || '')) return a;

@@ -11,7 +11,7 @@ const permite = (m, a) => !usr.habilitado() || usr.tiene(quien(), m, a);
 const esAdminSesion = () => !usr.habilitado() || !!(quien() && quien().rol === 'admin');   // el cifrado lo maneja solo un administrador
 const conSesion = () => !usr.habilitado() || !!quien();          // datos del equipo (rutas, empresas, panel): no se muestran antes de ingresar
 const autorizar = require('./permisos-datos');
-const costos = require('./permisos-costos'), horariosAjenos = require('./permisos-horarios'), cajasAjenas = require('./permisos-cajas');
+const { crearPortero } = require('./portero');
 const sinCostos = { ok: false, err: 'Tu usuario no puede ver costos: la copia incluye costos de compra' };
 // Enlaces que el programa abre afuera (WhatsApp, correo, el panel y las novedades del proyecto). Nada más.
 const ENLACES = [/^mailto:/i, /^https:\/\/wa\.me\//i, /^https:\/\/api\.whatsapp\.com\//i, /^https:\/\/stockprojectapp\.vercel\.app(\/|$)/i, /^https:\/\/github\.com\/Titiconti\/(?!.*(\.\.|%2e))/i];
@@ -77,7 +77,8 @@ app.whenReady().then(() => {
   const marcar = () => { if (!usr.habilitado() || usr.faltanUsuarios()) return; if (!cfgS().usuariosActivos) principal.setConfig({ usuariosActivos: true }); if (!faltaClave) principal.marcarUsuarios(); marca = true; };
   if (usr.habilitado() && !usr.faltanUsuarios()) marcar();
   // Quien no ve costos, márgenes ni rentabilidad recibe los datos con los costos de compra en 0 (permisos-costos.js).
-  const paraUsuario = (q, s) => { const sinH = !usr.tiene(q, 'horarios', 'editar'), sinC = !usr.tiene(q, 'caja', 'ver'); if (!s || !usr.habilitado() || (usr.veCostos(q) && !sinH && !sinC)) return s; try { let o = JSON.parse(s); if (!usr.veCostos(q)) o = costos.ocultar(o); if (sinH) o = horariosAjenos.ocultar(o, q); if (sinC) o = cajasAjenas.ocultar(o, q); return JSON.stringify(o); } catch (x) { return ''; } };   // un empleado sin horarios.editar solo recibe su fila de Horarios (permisos-horarios.js)
+  const portero = crearPortero({ usr });   // qué datos recibe y qué guardado acepta cada usuario (portero.js: costos, horarios y cajas)
+  const paraUsuario = (q, s) => portero.entregar(q, s);
   ipcMain.on('load', e => { try { e.returnValue = usr.habilitado() && !quien() ? '' : paraUsuario(quien(), store.load()) } catch (x) { e.returnValue = '' } });
   ipcMain.on('auth:estado', e => { e.returnValue = usr.llamar(tok, 'estado'); });
   ipcMain.handle('auth:call', (e, nombre, args) => {
@@ -92,9 +93,7 @@ app.whenReady().then(() => {
   ipcMain.handle('auth:ir', () => { win.loadFile(pagina()); return true; });
   if (!faltaClave) try { store.load(); } catch (x) {}   // inicializa la versión de los datos
   const avisarNube = r => { if (r && r.ok) { try { nube.avisar(); } catch (e) {} } return r; };   // despierta la sincronización rápida al guardar
-  ipcMain.handle('save', (e, s, base) => { try { if (usr.habilitado()) { const q = quien(); if (!q) return { ok: false, auth: true, err: 'La sesión venció: volvé a ingresar' }; if (!usr.puedeEscribir(q)) return { ok: false, err: 'Tu usuario es de solo consulta' }; if (!usr.veCostos(q)) { try { s = JSON.stringify(costos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio costos en 0: vuelven los reales
-      if (!usr.tiene(q, 'caja', 'ver')) { try { s = JSON.stringify(cajasAjenas.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s), q)); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio sus cajas: vuelven las reales
-    if (!usr.tiene(q, 'horarios', 'editar')) { try { s = JSON.stringify(horariosAjenos.restaurar(JSON.parse(store.snapshot() || 'null'), JSON.parse(s))); } catch (x) { return { ok: false, err: 'datos inválidos' }; } }   // la interfaz solo vio su fila de horarios: vuelven los reales
+  ipcMain.handle('save', (e, s, base) => { try { if (usr.habilitado()) { const q = quien(); if (!q) return { ok: false, auth: true, err: 'La sesión venció: volvé a ingresar' }; if (!usr.puedeEscribir(q)) return { ok: false, err: 'Tu usuario es de solo consulta' }; { const ac = portero.aceptar(q, s, () => store.snapshot()); if (!ac.ok) return { ok: false, err: ac.err }; s = ac.texto; }   // la interfaz solo vio lo suyo: vuelve lo oculto
       if (!usr.puedePrecios(q) && usr.cambiaPrecios(store.load(), s)) return { ok: false, err: 'Solo el gerente o el administrador pueden cambiar precios' }; return avisarNube(store.put(s, base, (prev, o) => autorizar(prev, o, (m, a) => usr.tiene(q, m, a)))); } return avisarNube(store.put(s, base)) } catch (x) { return { ok: false, err: String((x && x.message) || x) } } });
   ipcMain.on('version', e => { e.returnValue = store.rev(); });
   ipcMain.handle('tema:set', (e, t) => {
@@ -176,7 +175,7 @@ app.whenReady().then(() => {
     const r = emp.cambiar(id); if (!r.ok) return r;
     try { store.load(); } catch (x) {} usr.audit(quien(), 'empresa.cambiar', id); win.loadFile(pagina()); return { ok: true };
   });
-  ipcMain.handle('emp:consolidado', (e, o) => permite('reporte', 'ver') && permite('configuracion', 'ver') && permite('rentabilidad', 'ver') ? emp.consolidado({ desde: String(o.desde), hasta: String(o.hasta), base: String(o.base), estado: o.estado || {} }) : null);
+  ipcMain.handle('emp:consolidado', (e, o) => permite('reporte', 'ver') && permite('configuracion', 'ver') && portero.puedeSalir(quien(), 'consolidado') ? emp.consolidado({ desde: String(o.desde), hasta: String(o.hasta), base: String(o.base), estado: o.estado || {} }) : null);
   ipcMain.handle('fx:actualizar', async (e, base) => permite('configuracion', 'editar') ? require('./monedas').actualizar((...a) => fetch(...a), base) : sinPermiso);
   ipcMain.handle('sys:metricas', () => {
     if (!conSesion()) return null;
@@ -219,7 +218,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('seg:copiaProtegida', async (e, pw) => {
     if (!permite('respaldo', 'ver')) return { ok: false, err: 'Sin permiso' };
-    if (usr.habilitado() && !usr.veCostos(quien())) return sinCostos;
+    if (!portero.puedeSalir(quien(), 'respaldo')) return sinCostos;
     if (String(pw || '').length < 8) return { ok: false, err: 'La contraseña de la copia debe tener al menos 8 caracteres' };
     const r = await dialog.showSaveDialog(win, { title: 'Guardar copia protegida', defaultPath: path.join(opcionesStore.docsDir, 'StockProject-protegida-' + new Date().toISOString().slice(0, 10) + '.spbak'), filters: [{ name: 'Copia protegida', extensions: ['spbak'] }] });
     if (r.canceled || !r.filePath) return { ok: false };
@@ -324,7 +323,7 @@ app.whenReady().then(() => {
   ipcMain.handle('mp:conciliar', (e, d) => permite('reporte', 'ver') ? mp.conciliar(String(d)) : { ok: false, err: 'Tu usuario no puede ver reportes' });
   ipcMain.handle('b:export', async () => {
     if (!permite('respaldo', 'ver')) return { ok: false };
-    if (usr.habilitado() && !usr.veCostos(quien())) return sinCostos;   // la copia es el archivo de datos completo, con costos
+    if (!portero.puedeSalir(quien(), 'respaldo')) return sinCostos;   // la copia es el archivo de datos completo, con costos
     const r = await dialog.showSaveDialog(win, { title: 'Guardar copia de seguridad', defaultPath: path.join(opcionesStore.docsDir, 'StockProject-copia-' + new Date().toISOString().slice(0, 10) + '.json'), filters: [{ name: 'Copia de StockProject', extensions: ['json'] }] });
     if (r.canceled || !r.filePath) return { ok: false };
     try { fs.writeFileSync(r.filePath, store.snapshot() || '{}'); usr.audit(quien(), 'respaldo.exportar'); return { ok: true, file: r.filePath }; } catch (x) { return { ok: false, err: String(x.message || x) }; }

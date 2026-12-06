@@ -28,7 +28,8 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), PC
 
   // ---- cableado en el proceso principal y en la pantalla ----
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert(/sinC = !usr\.tiene\(q, 'caja', 'ver'\)/.test(main) && /if \(sinC\) o = cajasAjenas\.ocultar\(o, q\)/.test(main), 'al cargar'); assert(/!usr\.tiene\(q, 'caja', 'ver'\)\) \{ try \{ s = JSON\.stringify\(cajasAjenas\.restaurar\(/.test(main), 'al guardar');
+  const portero = fs.readFileSync(path.join(__dirname, '..', 'portero.js'), 'utf8');   // el cableado ahora está en el portero: main.js lo usa al cargar y al guardar, y la regla de cajas exige caja.ver
+  assert(/portero\.entregar\(q, s\)/.test(main) && /portero\.aceptar\(q, s,/.test(main), 'al cargar y al guardar'); assert(/permiso: \['caja', 'ver'\]/.test(portero) && /cajas\.ocultar\(db, ctx\.usuario\)/.test(portero) && /cajas\.restaurar\(previo, nuevo, ctx\.usuario\)/.test(portero), 'la regla de cajas');
   assert(/permisos-cajas\.js/.test(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')), 'va en el instalador');
   const { w, $, txt: t, errs } = web(), ev = w.eval.bind(w), nb = s => s.replace(/[\s ]+/g, ' ');
   ev(`AU.habilitado=true;AU.usuario={id:2,nombre:'Eli'};AU.permisos={ventas:['ver','crear'],caja:['crear']}`); assert(ev("navVis('k')"), 'el empleado ve la pantalla Caja (antes pedía Reportes)');

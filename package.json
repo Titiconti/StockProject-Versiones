@@ -19,6 +19,8 @@
       "preload.js",
       "store.js",
       "validar.js",
+      "datos-util.js",
+      "portero.js",
       "permisos-datos.js",
       "permisos-costos.js",
       "permisos-cajas.js",
