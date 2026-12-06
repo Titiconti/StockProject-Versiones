@@ -69,6 +69,7 @@ function ventas(a, o, tiene) {
 function productos(a, o, tiene) {
   const d = diferencias(a.prods, o.prods);
   if (d.altas.length && !tiene('productos', 'crear')) return 'Tu usuario no puede crear productos';
+  if (d.bajas.some(p => p && p.unidad === 'kg' && p.balde > 0) && !tiene('gustos', 'eliminar')) return 'Solo el administrador puede eliminar gustos';
   if (d.bajas.length && !tiene('productos', 'eliminar')) return 'Tu usuario no puede eliminar productos';
   const viejos = new Map(lista(a.prods).map(p => [p.id, p]));
   // El costo de una promo se calcula solo con el de sus componentes: no cuenta como cambio de costo hecho a mano.

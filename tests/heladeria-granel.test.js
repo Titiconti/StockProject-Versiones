@@ -4,7 +4,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
 (async () => {
   const { w, $, click, set, tab, txt, db, errs } = web();
   const ev = w.eval.bind(w), toast = () => $('#toast').textContent, P = n => db().prods.find(p => p.name === n), tot0 = p => p.lots.reduce((a, l) => a + l.qty, 0), kg = n => tot0(P(n));
-  const sinPerm = rol => ev(`AU.habilitado=true;AU.usuario={id:0,rol:'${rol}',user:'${rol}',nombre:'${rol}'};AU.permisos=${JSON.stringify(rol === 'empleado' ? { ventas: ['ver', 'crear'], inventario: ['ver'], productos: ['ver', 'crear', 'editar'] } : { ventas: ['ver', 'crear'], inventario: ['ver', 'crear', 'editar'], productos: ['ver', 'crear', 'editar', 'eliminar'], anulacion: ['crear'], devoluciones: ['crear'], caja: ['ver', 'crear'] })};draw()`);
+  const sinPerm = rol => ev(`AU.habilitado=true;AU.usuario={id:0,rol:'${rol}',user:'${rol}',nombre:'${rol}'};AU.permisos=${JSON.stringify(rol === 'empleado' ? { ventas: ['ver', 'crear'], inventario: ['ver'], productos: ['ver', 'crear', 'editar'] } : { ventas: ['ver', 'crear'], inventario: ['ver', 'crear', 'editar'], productos: ['ver', 'crear', 'editar', 'eliminar'], anulacion: ['crear'], devoluciones: ['crear'], caja: ['ver', 'crear'], gustos: rol === 'admin' ? ['eliminar'] : [] })};draw()`);
   assert(ev("RB.aplicar({rubro:'heladeria',r:{},extra:[]}).ok"), 'el rubro heladería se aplica'); ev('draw()');
   assert(ev("PX.on('heladeria')") && ev("PX.on('peso')"));
 
@@ -53,6 +53,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   sinPerm('empleado'); tab('i'); ev("HL.invTab='g';draw()"); assert.strictEqual($(`#hl_ib [data-hd="${P('Viejo').id}"]`).disabled, true, 'el empleado no ve habilitado Eliminar'); assert(!$('#hl_ga').disabled);
   set('#hl_gn', 'Frutilla'); set('#hl_gb', '1'); click('#hl_ga'); assert.strictEqual(kg('Frutilla'), 1000, 'el empleado agrega un gusto'); click(`#hl_ib [data-hm="${P('Frutilla').id}"]`); assert.strictEqual(kg('Frutilla'), 2000, 'y carga baldes'); assert.strictEqual(db().baldes.at(-1).user, 'empleado');
   assert(ev(`HL.eliminarGusto(${P('Frutilla').id}).err`) && P('Frutilla'), 'ni por código'); $(`#hl_ib [data-hd="${P('Viejo').id}"]`).disabled = false; click(`#hl_ib [data-hd="${P('Viejo').id}"]`); click(`#hl_ib [data-hd="${P('Viejo').id}"]`); assert(P('Viejo'), 'forzando el botón tampoco');
+  sinPerm('gerente'); tab('i'); ev("HL.invTab='g';draw()"); assert.strictEqual($(`#hl_ib [data-hd="${P('Viejo').id}"]`).disabled, true, 'el gerente tampoco puede eliminar gustos'); assert(/Solo el administrador/.test(ev(`HL.eliminarGusto(${P('Viejo').id}).err`)) && P('Viejo'), 'ni por código');
   sinPerm('admin'); tab('i'); ev("HL.invTab='g';draw()"); const gid = P('Viejo').id, nH = db().baldes.length, nV = db().sales.length; click(`#hl_ib [data-hd="${gid}"]`); assert(P('Viejo') && /¿Seguro\?/.test($(`#hl_ib [data-hd="${gid}"]`).textContent), 'pide confirmación'); click(`#hl_ib [data-hd="${gid}"]`); assert(!P('Viejo'), 'el admin elimina el gusto');
   assert.strictEqual(db().baldes.length, nH + 1); assert.deepStrictEqual([db().baldes.at(-1).t, db().baldes.at(-1).antes, db().baldes.at(-1).desp], ['baja', 1.5, 0], 'la baja queda en el historial'); assert.strictEqual(db().sales.length, nV, 'las ventas quedan');
   ev('AU.habilitado=false;draw()');
@@ -60,7 +61,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   // ---- proceso principal: eliminar gustos y el historial de baldes ----
   const base = db(), cl = o => JSON.parse(JSON.stringify(o)), emp = (m, a) => m === 'productos' && ['ver', 'crear', 'editar'].includes(a), adm = () => true;
   const sinGusto = cl(base); sinGusto.prods = sinGusto.prods.filter(p => p.name !== 'Chocolate');
-  assert(/eliminar productos/.test(autorizar(base, sinGusto, emp)), 'el empleado no elimina un gusto'); assert.strictEqual(autorizar(base, sinGusto, adm), null, 'el administrador sí');
+  assert(/Solo el administrador puede eliminar gustos/.test(autorizar(base, sinGusto, emp)), 'el empleado no elimina un gusto'); assert.strictEqual(autorizar(base, sinGusto, adm), null, 'el administrador sí'); const ger = (m, a) => (m === 'productos' && ['ver', 'crear', 'editar', 'eliminar'].includes(a)) || m === 'ventas'; assert(/Solo el administrador puede eliminar gustos/.test(autorizar(base, sinGusto, ger)), 'el gerente (aunque pueda eliminar productos) no elimina gustos'); const sinPaleta = cl(base); sinPaleta.prods = sinPaleta.prods.filter(p => p.name !== 'Paleta bombón' && p.name !== 'Cucurucho 3 bochas'); assert.strictEqual(autorizar(base, sinPaleta, ger), null, 'un producto común sí lo elimina el gerente');
   const conBalde = cl(base); conBalde.baldes.push({ id: 99999, date: new Date().toISOString(), user: 'x', gid: 1, gusto: 'Chocolate', t: 'ingreso', baldes: 1, g: 1000, antes: 2, desp: 3 }); assert.strictEqual(autorizar(base, conBalde, emp), null, 'el empleado agrega movimientos'); assert(/cargar baldes/.test(autorizar(base, conBalde, () => false)), 'sin permisos no');
   const editado = cl(base); editado.baldes[0].desp = 77; assert(/no se puede modificar/.test(autorizar(base, editado, adm)), 'el historial no se edita, ni el administrador'); const borrado = cl(base); borrado.baldes.pop(); assert(/no se puede borrar/.test(autorizar(base, borrado, adm)), 'ni se borra');
 
@@ -71,7 +72,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), os
   const base2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-hel-')), us = require('../usuarios.js')({ usersFile: path.join(base2, 'u.json'), auditFile: path.join(base2, 'a.jsonl') });
   us.crear(null, { user: 'ana', nombre: 'Ana', rol: 'admin', clave: 'Clave1234' }); const ses = n => us.sesion(us.login(n, 'Clave1234').token), adm2 = ses('ana');
   ['luis:empleado', 'gero:gerente'].forEach(x => { const [u, r] = x.split(':'); assert(us.crear(adm2, { user: u, rol: r, clave: 'Clave1234' }).ok); });
-  assert(us.puedePrecios(adm2) && us.puedePrecios(ses('gero')) && !us.puedePrecios(ses('luis')));
+  assert(us.puedePrecios(adm2) && us.puedePrecios(ses('gero')) && !us.puedePrecios(ses('luis'))); assert(us.tiene(adm2, 'gustos', 'eliminar') && !us.tiene(ses('gero'), 'gustos', 'eliminar') && !us.tiene(ses('luis'), 'gustos', 'eliminar'), 'borrar gustos: solo el administrador (usuarios.js)');
   const hel = (precio, extra = {}) => JSON.stringify({ cfg: { rubro: 'heladeria', ...extra }, prods: [{ id: 1, name: 'x', price: precio }, { id: 2, name: 'y', price: 5 }] });
   assert.strictEqual(us.cambiaPrecios(hel(100), hel(120)), true); assert.strictEqual(us.cambiaPrecios(hel(100), hel(100)), false);
   assert.strictEqual(us.cambiaPrecios(JSON.stringify({ cfg: { rubro: 'kiosco' }, prods: [{ id: 1, price: 1 }] }), JSON.stringify({ cfg: { rubro: 'kiosco' }, prods: [{ id: 1, price: 2 }] })), false);

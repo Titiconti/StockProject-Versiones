@@ -45,7 +45,7 @@ HL.ajustar=(id,baldes)=>{const p=db.prods.find(x=>x.id===id),b=PX.num(baldes);if
   if(dif>0)addLot(p,'Ajuste',dif,'');else{let n=-dif;p.lots.slice().sort((x,y)=>(x.exp||'9')>(y.exp||'9')?1:-1).forEach(l=>{const u=Math.min(l.qty,n);l.qty-=u;n-=u});p.lots=p.lots.filter(l=>l.qty>0)}
   HL.log(p,'ajuste',b,dif,a);ajuste({tipo:'stock.ajuste',pid:p.id,txt:p.name+': ajuste a '+PX.coma(b,2)+' balde(s) ('+(dif>0?'+':'')+PX.coma(dif/1000,2)+')'});save();return{ok:true,dif}};
 // Eliminar un gusto: solo quien puede eliminar productos (el proceso principal lo vuelve a controlar). Las ventas y el historial de baldes guardan el nombre y no se rompen.
-HL.eliminarGusto=id=>{const p=db.prods.find(x=>x.id===id);if(!HL.esGusto(p))return{err:'Solo se eliminan gustos'};if(!can('productos','eliminar'))return{err:'Tu usuario no puede eliminar gustos'};
+HL.eliminarGusto=id=>{const p=db.prods.find(x=>x.id===id);if(!HL.esGusto(p))return{err:'Solo se eliminan gustos'};if(!can('gustos','eliminar'))return{err:'Solo el administrador puede eliminar gustos'};
   HL.log(p,'baja',0,-tot(p),HL.baldes(p));db.prods=db.prods.filter(x=>x.id!==id);delete cart[id];ajuste({tipo:'producto.eliminado',pid:id,txt:p.name+': gusto eliminado'});save();return{ok:true}};
 // ---------- Productos Granel con envase ----------
 // Nombres de ejemplo al elegir el rubro (sin precio: lo carga el gerente). Cucurucho 1 y 2 bochas comparten el mismo envase. No pisa los que ya existen.
@@ -66,7 +66,7 @@ HL.antesDesp=h=>{const a=h.antes!=null?h.antes:h.t==='ajuste'?h.baldes-h.g/1000:
 HL.mov=h=>{const x=HL.antesDesp(h),n=v=>HL.fmtB(v);return h.t==='alta'?'Gusto agregado':h.t==='baja'?'Gusto eliminado'+(x?' (había '+n(x[0])+')':''):(h.t==='ingreso'?'Entró '+PX.coma(h.baldes,2)+' balde(s)':'Ajuste')+(x?' · '+n(x[0])+' → '+n(x[1]):'')};
 HL.invTab='g';HL.invQ='';HL.invPedir=false;HL.verHist=false;
 HL.enGustos=p=>HL.on()&&HL.esGusto(p);   // con rubro heladería, los gustos no se mezclan con los productos (tabla, totales ni exportación)
-HL.btnEliminar=p=>`<button class="btn del" data-hd="${p.id}" ${can('productos','eliminar')?'':'disabled title="Solo el administrador puede eliminar gustos"'}>${arm==='hd'+p.id?'¿Seguro? Eliminar':'Eliminar'}</button>`;
+HL.btnEliminar=p=>`<button class="btn del" data-hd="${p.id}" ${can('gustos','eliminar')?'':'disabled title="Solo el administrador puede eliminar gustos"'}>${arm==='hd'+p.id?'¿Seguro? Eliminar':'Eliminar'}</button>`;
 HL.drawInv=()=>{const on=HL.on(),ps=HL.puedeStock(),pc=can('productos','crear');$('#i').classList.toggle('hlg',on);$('#hl_inv').classList.toggle('hide',!on);$('#hl_tabs').classList.toggle('hide',!on);$('#ivf').classList.toggle('hide',!on);$('#inv_t').textContent=on?'Productos y envases':'Inventario';$('#iq').placeholder=on?'Buscar producto o envase':'Buscar producto o código';
   if(!on){delete $('#i').dataset.ht;return}
   $('#i').dataset.ht=HL.invTab;$$('#hl_tabs button').forEach(b=>b.classList.toggle('on',b.dataset.ht===HL.invTab));
@@ -80,7 +80,7 @@ MODS.push(()=>HL.drawInv());
   $('#hl_gn').onkeydown=$('#hl_gb').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#hl_ga').click()}};
   $('#hl_inv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
     if(b.dataset.hh){HL.verHist=!HL.verHist;return HL.drawInv()}
-    if(b.dataset.hd){if(!can('productos','eliminar'))return sin();if(armed('hd'+b.dataset.hd))fin(HL.eliminarGusto(+b.dataset.hd),'Gusto eliminado');return}
+    if(b.dataset.hd){if(!can('gustos','eliminar'))return sin();if(armed('hd'+b.dataset.hd))fin(HL.eliminarGusto(+b.dataset.hd),'Gusto eliminado');return}
     if(b.dataset.hed){const p=db.prods.find(x=>x.id==b.dataset.hed);if(p){pick(p,true);$('nav button[data-t="p"]').click()}return}
     if(!HL.puedeStock())return sin();if(b.dataset.hm)fin(HL.cargar(+b.dataset.hm,1),'Balde cargado');else if(b.dataset.ha){const i=$(`#hl_ib [data-hq="${b.dataset.ha}"]`);fin(HL.ajustar(+b.dataset.ha,i.value),'Stock ajustado')}});
   $('#hl_q').oninput=e=>{HL.invQ=e.target.value;HL.drawInv()};$('#hl_pd').onchange=e=>{HL.invPedir=e.target.checked;HL.drawInv()};$('#hl_tabs').onclick=e=>{const b=e.target.closest('[data-ht]');if(!b)return;HL.invTab=b.dataset.ht;HL.drawInv()}}
