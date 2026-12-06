@@ -175,7 +175,7 @@ app.whenReady().then(() => {
     const r = emp.cambiar(id); if (!r.ok) return r;
     try { store.load(); } catch (x) {} usr.audit(quien(), 'empresa.cambiar', id); win.loadFile(pagina()); return { ok: true };
   });
-  ipcMain.handle('emp:consolidado', (e, o) => permite('reporte', 'ver') && permite('configuracion', 'ver') && permite('rentabilidad', 'ver') ? emp.consolidado({ desde: String(o.desde), hasta: String(o.hasta), base: String(o.base), estado: o.estado || {} }) : null);
+  ipcMain.handle('emp:consolidado', (e, o) => permite('reporte', 'ver') && permite('configuracion', 'ver') && portero.puedeSalir(quien(), 'consolidado') ? emp.consolidado({ desde: String(o.desde), hasta: String(o.hasta), base: String(o.base), estado: o.estado || {} }) : null);
   ipcMain.handle('fx:actualizar', async (e, base) => permite('configuracion', 'editar') ? require('./monedas').actualizar((...a) => fetch(...a), base) : sinPermiso);
   ipcMain.handle('sys:metricas', () => {
     if (!conSesion()) return null;
@@ -218,7 +218,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('seg:copiaProtegida', async (e, pw) => {
     if (!permite('respaldo', 'ver')) return { ok: false, err: 'Sin permiso' };
-    if (usr.habilitado() && !usr.veCostos(quien())) return sinCostos;
+    if (!portero.puedeSalir(quien(), 'respaldo')) return sinCostos;
     if (String(pw || '').length < 8) return { ok: false, err: 'La contraseña de la copia debe tener al menos 8 caracteres' };
     const r = await dialog.showSaveDialog(win, { title: 'Guardar copia protegida', defaultPath: path.join(opcionesStore.docsDir, 'StockProject-protegida-' + new Date().toISOString().slice(0, 10) + '.spbak'), filters: [{ name: 'Copia protegida', extensions: ['spbak'] }] });
     if (r.canceled || !r.filePath) return { ok: false };
@@ -323,7 +323,7 @@ app.whenReady().then(() => {
   ipcMain.handle('mp:conciliar', (e, d) => permite('reporte', 'ver') ? mp.conciliar(String(d)) : { ok: false, err: 'Tu usuario no puede ver reportes' });
   ipcMain.handle('b:export', async () => {
     if (!permite('respaldo', 'ver')) return { ok: false };
-    if (usr.habilitado() && !usr.veCostos(quien())) return sinCostos;   // la copia es el archivo de datos completo, con costos
+    if (!portero.puedeSalir(quien(), 'respaldo')) return sinCostos;   // la copia es el archivo de datos completo, con costos
     const r = await dialog.showSaveDialog(win, { title: 'Guardar copia de seguridad', defaultPath: path.join(opcionesStore.docsDir, 'StockProject-copia-' + new Date().toISOString().slice(0, 10) + '.json'), filters: [{ name: 'Copia de StockProject', extensions: ['json'] }] });
     if (r.canceled || !r.filePath) return { ok: false };
     try { fs.writeFileSync(r.filePath, store.snapshot() || '{}'); usr.audit(quien(), 'respaldo.exportar'); return { ok: true, file: r.filePath }; } catch (x) { return { ok: false, err: String(x.message || x) }; }

@@ -19,11 +19,16 @@ const REGLAS = [
     ocultar: (db, ctx) => cajas.ocultar(db, ctx.usuario), restaurar: (previo, nuevo, ctx) => cajas.restaurar(previo, nuevo, ctx.usuario) }
 ];
 
+// Salidas que no son la ventana (copias de seguridad, consolidado): quien tiene alguno de estos permisos puede sacar los datos completos.
+const SALIDAS = { respaldo: [['costos', 'ver'], ['margenes', 'ver'], ['rentabilidad', 'ver']], consolidado: [['rentabilidad', 'ver']] };
+
 function crearPortero({ usr, reglas = REGLAS }) {
   const ctxDe = q => ({ usuario: q, tiene: (m, a) => usr.tiene(q, m, a), salida: 'ventana' });
   const tiene = (r, ctx) => { const p = r.permiso; return typeof p === 'function' ? !!p(ctx.tiene) : Array.isArray(p[0]) ? p.some(([m, a]) => ctx.tiene(m, a)) : ctx.tiene(p[0], p[1]); };
   const alcanzan = ctx => reglas.filter(r => !tiene(r, ctx));
   return {
+    // ¿Puede este usuario sacar los datos completos por esa salida? Sin usuarios activados, sí.
+    puedeSalir(q, salida) { return !usr.habilitado() || (SALIDAS[salida] || []).some(([m, a]) => usr.tiene(q, m, a)); },
     // Lo que recibe la interfaz. '' si algo falla (cerrado: no entrega nada).
     entregar(q, texto) {
       if (!texto || !usr.habilitado()) return texto;

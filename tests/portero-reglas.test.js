@@ -83,4 +83,9 @@ const orden = []; const espia = id => ({ id, permiso: ['x', 'y'], toca: [id], oc
 const P3 = crearPortero({ usr, reglas: [espia('a'), espia('b'), espia('c')] }); P3.entregar(quien('empleado'), '{}'); P3.aceptar(quien('empleado'), '{}', '{}');
 assert.deepStrictEqual(orden, ['oa', 'ob', 'oc', 'rc', 'rb', 'ra'], 'ocultar en orden, restaurar al revés');
 assert.deepStrictEqual(crearPortero({ usr, reglas: [{ ...espia('f'), permiso: tiene => tiene('caja', 'ver') }] }).aceptar(quien('dueño'), '{"a":1}', '{}'), { ok: true, texto: '{"a":1}' }, 'permiso como función');
+// Salidas con los datos completos: la copia pide costos, márgenes o rentabilidad (igual que veCostos); el consolidado pide rentabilidad.
+const con = p => ({ ...U, permisos: p });
+assert(P.puedeSalir(con(['costos.ver']), 'respaldo') && P.puedeSalir(con(['margenes.ver']), 'respaldo') && P.puedeSalir(con(['rentabilidad.ver']), 'respaldo') && !P.puedeSalir(con(['caja.ver']), 'respaldo'), 'respaldo');
+assert(P.puedeSalir(con(['rentabilidad.ver']), 'consolidado') && !P.puedeSalir(con(['costos.ver']), 'consolidado') && !P.puedeSalir(con([]), 'salida inexistente'), 'consolidado');
+assert(crearPortero({ usr: { ...usr, habilitado: () => false } }).puedeSalir(con([]), 'respaldo'), 'sin usuarios activados siempre puede');
 console.log('portero-reglas: ok'); process.exit(0);
